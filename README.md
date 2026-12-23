@@ -31,20 +31,21 @@ curl http://localhost:8000/health
 | URL | What |
 |-----|------|
 | http://localhost:8000/ | Upload page: "Choose files" button or drag and drop onto the card; valid files upload automatically, one after another, with a progress bar; each uploaded file gets a download link and a delete icon. Each row has a status icon (uploaded / rejected / deleted / delete failed), the outcome on the left ("Will be deleted at ..." or the reason) and the time of the event under the size |
-| http://localhost:8000/files | File list: download link, upload and auto-delete times, manual delete (trash icon); result messages name the file and the time, success messages fade out after 5 s, errors stay until closed |
+| http://localhost:8000/files | File list: download link, upload and auto-delete times, manual delete with Undo (see "Delayed manual deletion"); open tabs stay in sync; error messages stay until closed |
 | http://localhost:15672/ | RabbitMQ management UI (guest / guest) |
 | http://localhost:8000/health | Health check (`SELECT 1` against MySQL) |
 
 How to see it working:
 
-1. Upload a PDF or DOCX on `/` (button or drag and drop), then delete it with the trash icon, either right in the
-   upload list or on `/files`.
+1. Upload a PDF or DOCX on `/` (button or drag and drop). With `/files` open in another tab, the file appears
+   there without a reload. Click the trash icon (in either tab): the row turns grey with "Deleting in 2 min" and an
+   Undo icon in both tabs; Undo restores it; without Undo the file is deleted about 2 minutes later.
 2. Watch the consumer: `docker compose logs -f consumer` shows nothing per message by design;
    the "email" is in the application log:
    ```bash
    docker compose exec app grep notification.email_would_be_sent storage/logs/laravel.log
    ```
-3. Automatic deletion runs every minute (`files:process`). To see it without waiting 24 hours, create an
+3. Automatic deletion runs every 10 seconds (`files:process`). To see it without waiting 24 hours, create an
    already expired file:
    ```bash
    docker compose exec app php artisan tinker --execute='
@@ -53,7 +54,7 @@ How to see it working:
    App\Models\StoredFile::create(["uuid" => $u, "original_name" => "expired.pdf", "extension" => "pdf",
        "mime_type" => "application/pdf", "size" => 13, "expires_at" => now()->subMinute()]);'
    ```
-   Within a minute it disappears from `/files`, and the operation log has a `delete` row with `reason = expired`.
+   Within about 10 seconds it is deleted (an open `/files` tab shows it within 30 s), and the operation log has a `delete` row with `reason = expired`.
 
 Useful commands:
 
@@ -71,10 +72,12 @@ docker compose exec mysql mysql -uapp -psecret file_storage \
  ───────────────           ─────────────────────────────────              ────────
  POST /files ───────────►  UploadFileRequest (extension + real MIME)
                            FileUploadService ── log: upload in_process → done/error
- DELETE /files/{uuid} ──►  FileDeletionService ─┐
+ DELETE /files/{uuid} ──►  scheduled (Undo window) ── POST /files/{uuid}/restore removes it
+                           FileDeletionService ─┐
                                                 │  log: delete in_process
  scheduler container                            │  1. delete file (idempotent)
- files:process (every minute) ──────────────────┤  2. delete DB row
+ files:process (every 10 s) ────────────────────┤  2. delete DB row
+   - due scheduled manual deletions             │
    - expired files → new delete operations      │  3. publish ──────────────► file_deleted_notifications
    - retry due "error" operations               │  log: done / error + backoff       │ (durable, persistent)
    - recover stuck "in_process"                 ┘                                    │
@@ -117,7 +120,8 @@ docker compose exec mysql mysql -uapp -psecret file_storage \
 
 Two tables, modelled on an approach I used in a previous production project:
 
-- `operation_statuses` - lookup table: `1 in_process`, `2 done`, `3 error` (mirrored by the `OperationStatus` enum).
+- `operation_statuses` - lookup table: `1 in_process`, `2 done`, `3 error`, `4 scheduled` (mirrored by the
+  `OperationStatus` enum; `4` is added by its own migration).
 - `file_operation_logs` - one row per operation: `batch_id`, `file_uuid`, `original_name`, `size`,
   `action` (`upload` | `delete`, PHP enum), `reason` (`manual` | `expired`), `status_id`, `attempt`,
   `next_attempt_at`, `details` (all errors, one line per attempt), `uniq_key` (UNIQUE, `md5(action:file_uuid)`).
@@ -135,17 +139,56 @@ fact that a notification is owed is not lost.
 - On failure: `attempt + 1`, `status = error`, `next_attempt_at = now + backoff`. Backoff after the 1st, 2nd and
   3rd failed run: **10 s, 60 s, 300 s**. `MAX_RETRIES = 3`, i.e. **at most 4 runs**. After the 4th failure the
   operation stays `error`, `next_attempt_at` is empty, and `file.delete.retries_exhausted` is logged at error level.
-- `files:process` runs every minute with `withoutOverlapping(10)`:
+- `files:process` runs every 10 seconds (`everyTenSeconds()`, `withoutOverlapping(10)`):
+  0. runs due scheduled manual deletions first (see below), claimed atomically
+     (`scheduled → in_process WHERE next_attempt_at <= now`);
   1. creates delete operations (`reason = expired`) for files whose `expires_at` has passed;
   2. retries due `error` operations. Each one is claimed with an atomic
      `UPDATE ... SET status = in_process WHERE id = ? AND status = error AND next_attempt_at <= now AND attempt <= 3`
      and executed only if exactly one row changed, so two workers (or a manual click) never run it twice;
   3. recovers operations stuck in `in_process` for more than 10 minutes (e.g. a worker crashed), claimed the
      same way. Stuck uploads become `error` (cannot be resumed).
-- Manual deletion runs synchronously in the request; if it fails, the UI says so and the scheduler retries it.
+- With `DELETE_GRACE_SECONDS=0` manual deletion runs synchronously in the request, as before; if it fails, the UI
+  says so and the scheduler retries it. The default is a delayed deletion with Undo:
+
+### Delayed manual deletion (Undo)
+
+- `DELETE_GRACE_SECONDS` in `.env` (default **120**; `0` = delete immediately). No new columns: a click on the
+  trash icon creates the `delete` / `manual` operation with status **`scheduled`** (id 4) and stores the run time
+  `now + DELETE_GRACE_SECONDS` in the existing `next_attempt_at`. The file stays on disk and in `stored_files`.
+- **Undo** (`POST /files/{uuid}/restore`) is one statement:
+  `DELETE FROM file_operation_logs WHERE file_uuid = ? AND action = 'delete' AND status = scheduled AND next_attempt_at > now`.
+  If it removed the row, the deletion is cancelled and `uniq_key` is free again (the file can be deleted later);
+  otherwise the answer is **409** ("Deletion has already started; the file can no longer be restored."). Undo and
+  the scheduler use opposite time conditions on the same row, so they cannot both win.
+- `files:process` claims due scheduled operations and runs them through the same `FileDeletionService` with
+  `reason = manual`. **The RabbitMQ message is published at the moment of the real deletion**, not at the click.
+- **Why every 10 seconds:** with an every-minute schedule a 2-minute window would end up to 60 s late; at 10 s the
+  deletion happens at most ~10 s after the window ends (measured: 3-4 s). The job is cheap when there is nothing
+  to do (indexed queries), and `withoutOverlapping` keeps runs from piling up. `schedule:work` supports
+  sub-minute tasks.
+- The countdown ("Deleting in 2 min", "Deleting in 1 min", "Deleting in less than a minute") is computed in the
+  browser from the run time, rounded to the nearest minute, and refreshed every 30 s; then "Deleting now..." until
+  the page sees the deletion.
+
+### Keeping open pages in sync
+
+- `public/js/file-sync.js`, used by both pages:
+  - **BroadcastChannel** (`file-storage-sync`) - instant events between tabs of the same browser: `uploaded`
+    (an open `/files` page fetches the new row from `GET /files/{uuid}/row`, rendered by the same Blade partial as
+    the page), `scheduled`, `restored`, `deleted`.
+  - **Polling `GET /files/state`** - for everything else (other browsers, curl, the scheduler). The page sends the
+    uuids it shows (max 100) and, on the first page of `/files`, `after_id`; the answer has the state of each uuid
+    (`active`, `scheduled` + `delete_at`, `deleting`, `deleted` + `deleted_at`) and up to 20 newer files the page
+    does not know, newest first. Only indexed lookups (`stored_files.uuid`, `stored_files.id`,
+    `file_operation_logs.file_uuid`). Interval: 30 s while the tab is visible, 10 s while some row is scheduled or
+    being deleted, none while the tab is hidden (`document.visibilityState`), and once right away when it becomes
+    visible again.
+- After a real deletion the row stays grey without icons until the page is reloaded.
 
 ### Messages and consumer
 
+- The message is published when a file is really deleted (for a manual deletion: after the Undo window).
 - Queue `file_deleted_notifications`: durable; messages are persistent (`delivery_mode = 2`),
   `message_id` = operation id, JSON body with the file data, the reason and `notify_email` from `.env`.
 - The publisher uses publisher confirms, so a broker-side failure becomes an exception and a retry.
@@ -178,7 +221,7 @@ docker compose exec app vendor/bin/phpunit --testdox
 - Files use `Storage::fake`, the publisher is replaced through the `NotificationPublisher` interface, time is
   controlled with `Carbon::setTestNow` / `travel` (backoff is simulated, not waited for).
 
-Coverage (43 tests, 216 assertions at the time of writing): uploads (PDF, DOCX, a DOCX with the entry layout of a
+Coverage (61 tests, 300 assertions at the time of writing): uploads (PDF, DOCX, a DOCX with the entry layout of a
 Word-saved file that `finfo` reports as `application/octet-stream`, fake PDF; text, PDF, PNG, XLSX and random
 bytes renamed to .docx; ZIP without `word/document.xml` or without `[Content_Types].xml`; wrong extension,
 > 10 MB, exactly 10 MB, no log rows for rejected files,
@@ -188,7 +231,15 @@ disk write failure → `error` with details); manual and automatic deletion (fil
 operation; manual click does not bypass the backoff; stuck delete/upload recovery; idempotent delete; consumer
 handler (valid, duplicate, broken JSON, no `message_id`, invalid fields); `/health` 200 and 503; download with
 sanitized name, 404s; file list page; `uploaded_at` / `deleted_at` in the JSON responses; the file list renders
-`<time datetime>` in UTC with a UTC fallback text and no server-side relative time.
+`<time datetime>` in UTC with a UTC fallback text and no server-side relative time; delayed deletion (scheduled
+status and run time, nothing published yet, repeated click keeps the schedule, Undo before the run time, 409 at or
+after it and after the scheduler took it, 409 without a schedule, scheduler runs it only after the run time with
+`reason = manual` and publishes then, due scheduled before expired, a new schedule after Undo, `GRACE=0` deletes
+at once, a scheduled file that expires meanwhile is deleted once); `/files/state` (all four states, new files
+newest first with `last_id`, the limit of 20, input validation) and `/files/{uuid}/row` (same markup as the page,
+scheduled row with countdown and Undo, 404 for a deleted file). `DeletionTest` runs with `DELETE_GRACE_SECONDS=0`
+(immediate path). Two temporary mutations were caught by the new tests (expired before scheduled; Undo without
+the time condition) and reverted.
 
 The browser-side time formatting (`public/js/time.js`) has no automated test (there is no JS test setup); it was
 checked by hand in Node with `TZ=Europe/Kyiv`, `UTC` and `America/New_York` (including summer time) and in Chrome.
@@ -231,6 +282,19 @@ Verified:
   under the name at 375 px, deletion at 375 px works. Found and fixed during this check: a deletion message with a
   long name without spaces widened the page to 735 px (now wraps), and on the Upload page such a name moved to a
   separate line from its status icon.
+- Delayed deletion and sync in Chrome with `/files` and `/` open at the same time (`DELETE_GRACE_SECONDS=120`):
+  two files uploaded on `/` appeared at the top of `/files` without a reload; trash on `/files` → both tabs grey
+  with "Deleting in 2 min" and Undo (`title="Undo"`, `aria-label="Undo delete"`); trash on `/` → the same on
+  `/files`; Undo on `/files` → trash back in both tabs and the operation row removed from the database; trash
+  again → a new `scheduled` row (uniq_key free after Undo). The scheduler deleted the two scheduled files 4 s and
+  3 s after their run times (operations 84 and 87, `done`, `reason = manual`), the consumer logged the emails at
+  the same seconds, and both tabs showed the rows as deleted (grey, no icons) 8-9 s later; while rows were
+  waiting, each tab polled `/files/state` about every 10 s (13-14 requests in ~150 s). A file uploaded with curl
+  outside the browser appeared on the open `/files` tab after 15 s (polling, no BroadcastChannel event). A
+  reloaded `/files` showed a scheduled row with its countdown. No console errors. Not checked in the browser:
+  the 409 answer to a late Undo (covered by tests), polling pause in a hidden tab, other browsers.
+  The earlier deletion checks in this list were made before the delayed deletion (with `confirm()` and immediate
+  deletion).
 - Messages on `/files` (checked before the date format changed from `YYYY-MM-DD` to `YYYY.MM.DD`; the message
   text itself uses only `HH:MM:SS`): three deletions in a row on `/files`: two success messages
   with file name and time, each removed about 5.6 s after it appeared (5 s + fade-out), and one forced error

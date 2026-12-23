@@ -51,6 +51,59 @@ class FileDeletionService
         return $this->run($log);
     }
 
+    /**
+     * Manual deletion from the UI: with an Undo window the operation is only registered as scheduled
+     * (run time in next_attempt_at) and files:process executes it later; without a window it runs now.
+     * An existing operation for the file is returned unchanged.
+     */
+    public function scheduleManual(StoredFile $file): FileOperationLog
+    {
+        $grace = (int) config('files.delete_grace_seconds');
+        if ($grace <= 0) {
+            return $this->delete($file, DeletionReason::Manual);
+        }
+
+        $log = FileOperationLog::createOrFirst(
+            ['uniq_key' => FileOperationLog::uniqKey(FileAction::Delete, $file->uuid)],
+            [
+                'batch_id' => (string) Str::uuid(),
+                'file_uuid' => $file->uuid,
+                'original_name' => $file->original_name,
+                'size' => $file->size,
+                'action' => FileAction::Delete,
+                'reason' => DeletionReason::Manual,
+                'status_id' => OperationStatus::Scheduled,
+                'attempt' => 0,
+                'next_attempt_at' => now()->addSeconds($grace),
+            ],
+        );
+
+        if ($log->wasRecentlyCreated) {
+            Log::info('file.delete.scheduled', ['log_id' => $log->id, 'uuid' => $file->uuid, 'run_at' => $log->next_attempt_at->toDateTimeString()]);
+        }
+
+        return $log;
+    }
+
+    /**
+     * Undo: removes the scheduled operation in one statement, and only while its run time is in the future,
+     * so it cannot race with files:process (which claims the same row only once that time has come).
+     * Removing the row also frees uniq_key, so the file can be deleted again later.
+     */
+    public function restore(string $uuid): bool
+    {
+        $restored = FileOperationLog::query()
+            ->where('file_uuid', $uuid)
+            ->where('action', FileAction::Delete)
+            ->where('status_id', OperationStatus::Scheduled)
+            ->where('next_attempt_at', '>', now())
+            ->delete() === 1;
+
+        Log::info($restored ? 'file.delete.restored' : 'file.delete.restore_refused', ['uuid' => $uuid]);
+
+        return $restored;
+    }
+
     /** Executes (or re-executes) a delete operation; used directly by the scheduler for retries and stuck rows. */
     public function run(FileOperationLog $log): FileOperationLog
     {

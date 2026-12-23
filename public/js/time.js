@@ -54,6 +54,24 @@
         },
 
         /**
+         * Countdown of a scheduled deletion, rounded to the nearest minute so that a fresh 120 s window reads
+         * "Deleting in 2 min" (not 1): "Deleting in 2 min", "Deleting in 1 min", "Deleting in less than a minute",
+         * then "Deleting now..." until the page sees the deletion.
+         */
+        countdown: function (value, now) {
+            const seconds = (toDate(value).getTime() - (now ? toDate(now) : new Date()).getTime()) / 1000;
+            if (seconds <= 0) {
+                return 'Deleting now...';
+            }
+            if (seconds < 60) {
+                return 'Deleting in less than a minute';
+            }
+            const minutes = Math.round(seconds / 60);
+            const h = Math.floor(minutes / 60);
+            return 'Deleting in ' + (h ? h + ' h ' : '') + (minutes % 60) + ' min';
+        },
+
+        /**
          * <time datetime="ISO UTC" title="... UTC">local text</time>
          * @param {'local'|'clock'} format
          */
@@ -79,6 +97,10 @@
         refreshRelative: function (root) {
             (root || document).querySelectorAll('.js-relative[data-until]').forEach(function (el) {
                 el.textContent = '(' + AppTime.relative(el.dataset.until) + ')';
+            });
+            (root || document).querySelectorAll('.js-countdown[data-until]').forEach(function (el) {
+                el.textContent = AppTime.countdown(el.dataset.until);
+                el.title = AppTime.utc(el.dataset.until);
             });
         }
     };

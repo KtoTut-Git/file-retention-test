@@ -1,18 +1,19 @@
 # AI prompts used for this task
 
-- Only the **significant prompts** are listed here; in this project that turned out to be all of them: the raw log has 13 prompts, and there were no short confirmation-only prompts ("ok", "continue") to group - every approval was combined with instructions for the next step. The full, automatically timestamped log of every message is in [`docs/prompts-raw.md`](prompts-raw.md); the times below are taken from it.
+- Only the **significant prompts** are listed here; in this project that turned out to be all of them: the raw log has 14 prompts, and there were no short confirmation-only prompts ("ok", "continue") to group - every approval was combined with instructions for the next step. The full, automatically timestamped log of every message is in [`docs/prompts-raw.md`](prompts-raw.md); the times below are taken from it.
 - The development environment (PHP 8.4, Composer, Node 22, Docker via Colima, the prompt-logging hook) was prepared beforehand and is not part of the measured time.
 - Names of a previous project were redacted from `docs/prompts-raw.md` and from this file (shown as "[previous project]" or generalised); nothing else in the logs was changed.
 - Tool: Claude Code (model: Claude Opus 5.5).
 - Start: 2026-12-23 11:25 (Kyiv, first prompt)
-- End: 2026-12-23 16:23 (Kyiv, commit of step A4, prompt 13). Earlier parts ended at 13:21 (commit of step 7), 15:24 (step A), 15:44 (step A2) and 16:14 (step A3).
-- Working periods in this session: 11:25 - 13:21 (prompts 1-9), 15:15 - 15:24 (prompt 10), 15:37 - 15:44 (prompt 11), 16:10 - 16:14 (prompt 12) and 16:18 - 16:23 (prompt 13).
+- End: 2026-12-23 16:42 (Kyiv, commit of step B, prompt 14). Earlier parts ended at 13:21 (commit of step 7), 15:24 (step A), 15:44 (step A2), 16:14 (step A3) and 16:23 (step A4).
+- Working periods in this session: 11:25 - 13:21 (prompts 1-9), 15:15 - 15:24 (prompt 10), 15:37 - 15:44 (prompt 11), 16:10 - 16:14 (prompt 12), 16:18 - 16:23 (prompt 13) and 16:28 - 16:42 (prompt 14).
 - Between 11:26 (plan delivered) and 12:14 (plan approved) no messages were sent in this session: I was reviewing the plan and discussing it in a separate Claude conversation (see below).
 - Between 13:21 and 15:15 (prompt 10) I tested the interface by hand on real files, discussed the fixes in a separate conversation, and was also away from the computer for about 30-40 minutes. This gap is not working time and is not counted. The two documentation commits at 13:53-13:54 (redaction of the previous project name, "How these prompts were produced") were also made in this gap, without prompts in the raw log.
 - Between 15:24 (commit of step A) and 15:37 (prompt 11) no messages were sent in this session; prompt 11 is based on my manual testing of the interface in that gap. This gap is not counted either.
 - Between 15:44 (commit of step A2) and 16:10 (prompt 12) no messages were sent in this session; prompt 12 is based on my manual testing in that gap. Not counted.
 - Between 16:14 (commit of step A3) and 16:18 (prompt 13) no messages were sent in this session; prompt 13 is based on my manual testing (a screenshot at about 400 px). Not counted.
-- Approximate active time: about 1 h 33 min - 11:25-11:26, 12:14-13:21, 15:15-15:24, 15:37-15:44, 16:10-16:14, 16:18-16:23. Counting the 11:26-12:14 plan review as well, about 2 h 21 min. Both figures are taken from the timestamps in `prompts-raw.md` and the commit times; they do not include the time spent in the separate conversation or on manual testing.
+- Between 16:23 (commit of step A4) and 16:28 (prompt 14) no messages were sent in this session; prompt 14 is based on my manual testing. Not counted.
+- Approximate active time: about 1 h 47 min - 11:25-11:26, 12:14-13:21, 15:15-15:24, 15:37-15:44, 16:10-16:14, 16:18-16:23, 16:28-16:42. Counting the 11:26-12:14 plan review as well, about 2 h 35 min. Both figures are taken from the timestamps in `prompts-raw.md` and the commit times; they do not include the time spent in the separate conversation or on manual testing.
 
 ## How these prompts were produced
 
@@ -501,3 +502,69 @@ The problem in this prompt was found by me while testing the interface by hand o
   - deletion works at 375 px.
 - Tests: 43 passed (216 assertions); the Files page test now also checks the `title`, the "PDF · 2 KB" line and the hidden column classes.
 - My test files with long names stay in the local database (they expire in 24 h). Files uploaded by hand were not touched.
+
+
+## 14. Step B - delayed deletion with Undo, tab sync and a live countdown, from manual testing (16:28)
+
+This step came out of my manual testing: an instant deletion with `confirm()` gave no way back, and open tabs did not see each other's uploads and deletions. Claude Code did not raise it.
+
+**Original (Ukrainian):**
+
+> Крок B: відкладене видалення з можливістю відновити, синхронізація вкладок (видалення і завантаження) і живий відлік. Закоміть окремим комітом, коли тести зелені. Не пуш і не створюй репозиторій. Працюй лише в гілці main. Гілку backup-pre-redaction не чіпай, не перемикайся на неї і не видаляй.
+>
+> 1) Без нових полів у stored_files. Додай статус scheduled (id 4) до довідника operation_statuses (нова міграція) і до enum OperationStatus. Клік по іконці кошика (на сторінках Upload і Files, без підтвердження) створює операцію delete/manual зі статусом scheduled, а в існуюче поле next_attempt_at пишеться час запуску = now + DELETE_GRACE_SECONDS (в .env.example і README; за замовчуванням 120; 0 = видаляти одразу, як раніше). Інтерфейс: рядок сіріє, поруч із ім'ям показується відлік у хвилинах без секунд ("Deleting in 2 min", "Deleting in 1 min", "Deleting in less than a minute"), що оновлюється на відкритій вкладці раз на 30 секунд, на обох сторінках (на Upload теж у рядку списку). Іконка кошика в тому ж місці ЗАМІНЮЄТЬСЯ іконкою Undo (bi-arrow-counterclockwise, title="Undo", aria-label="Undo delete"). Після скасування вертається кошик; після реального видалення іконок нема, рядок сірий.
+>
+> 2) Undo: POST /files/{uuid}/restore атомарно видаляє запис операції зі статусом scheduled, лише якщо next_attempt_at > now (DELETE ... WHERE file_uuid, action=delete, status=scheduled, next_attempt_at > now); якщо видалення вже почалось, 409 з повідомленням. uniq_key тим самим звільняється.
+>
+> 3) files:process бере scheduled-записи з next_attempt_at <= now через атомарне захоплення scheduled -> in_process (як для повторів) і виконує їх тією самою FileDeletionService з reason manual, до обробки прострочених (expired). Повідомлення в RabbitMQ іде в момент реального видалення. Запуск files:process кожні 10 секунд (everyTenSeconds, withoutOverlapping), щоб видалення відбувалось точно після закінчення вікна скасування; поясни в README.
+>
+> 4) Синхронізація вкладок (завантаження, видалення, Undo, видалення планувальником): спільний public/js/file-sync.js. BroadcastChannel для миттєвих змін між вкладками одного браузера: подія uploaded (файл з'являється рядком на відкритій сторінці Files без перезавантаження), delete scheduled, restored, deleted. Новий рядок на Files віддає сервер готовим HTML тим самим Blade-partial, що й сторінка (GET /files/{uuid}/row), щоб вигляд був однаковий. Опитування GET /files/state: передаєш uuid, відомі сторінці, повертає зміни їхнього стану і нові файли, яких сторінка не знає (найновіші спершу, обмеження кількості); інтервал: кожні 30 с, поки вкладка видима (document.visibilityState), а коли є рядки в стані очікування, кожні 10 с. Відлік і відносний час рахуються локально, не запитами. Запит має бути легким (індексовані поля).
+>
+> 5) Тести: позначення, Undo до часу, Undo після часу (409), видалення планувальником після часу з reason manual і повідомленням, порядок scheduled/expired, uniq_key після Undo дозволяє нове видалення, GRACE=0 дає миттєве видалення, /files/state (зміни стану і нові файли), /files/{uuid}/row. Онови README (тривалість, коли надходить повідомлення, змінна середовища, чому планувальник раз на 10 с, схема синхронізації) і PROMPTS.md (знайдено мною вручну при тестуванні). Перевір у браузері з двома вкладками (Upload і Files відкриті одночасно): завантаження в одній з'являється в іншій, видалення, Undo і відлік працюють синхронно. Покажи повний вивід тестів.
+
+**English translation (translation by Claude):**
+
+> Step B: delayed deletion with the option to restore, syncing tabs (deletion and upload) and a live countdown. Commit as a separate commit once the tests are green. Do not push and do not create a repository. Work only on the main branch. Do not touch the backup-pre-redaction branch, do not switch to it and do not delete it.
+>
+> 1) No new fields in stored_files. Add the status scheduled (id 4) to the operation_statuses lookup (a new migration) and to the OperationStatus enum. A click on the trash icon (on the Upload and Files pages, without confirmation) creates a delete/manual operation with status scheduled, and the existing next_attempt_at field gets the run time = now + DELETE_GRACE_SECONDS (in .env.example and README; default 120; 0 = delete immediately, as before). UI: the row turns grey, next to the name a countdown in minutes without seconds is shown ("Deleting in 2 min", "Deleting in 1 min", "Deleting in less than a minute"), updated on the open tab every 30 seconds, on both pages (on Upload too, in the list row). The trash icon is REPLACED in the same place by an Undo icon (bi-arrow-counterclockwise, title="Undo", aria-label="Undo delete"). After cancelling the trash comes back; after the real deletion there are no icons and the row is grey.
+>
+> 2) Undo: POST /files/{uuid}/restore atomically deletes the operation record with status scheduled, only if next_attempt_at > now (DELETE ... WHERE file_uuid, action=delete, status=scheduled, next_attempt_at > now); if the deletion has already started, 409 with a message. uniq_key is thereby freed.
+>
+> 3) files:process takes scheduled records with next_attempt_at <= now through an atomic claim scheduled -> in_process (as for retries) and runs them with the same FileDeletionService with reason manual, before processing expired files. The RabbitMQ message is sent at the moment of the real deletion. Run files:process every 10 seconds (everyTenSeconds, withoutOverlapping), so that the deletion happens right after the undo window ends; explain in the README.
+>
+> 4) Tab sync (upload, deletion, Undo, deletion by the scheduler): a shared public/js/file-sync.js. BroadcastChannel for instant changes between tabs of one browser: the event uploaded (the file appears as a row on an open Files page without a reload), delete scheduled, restored, deleted. The server returns the new row on Files as ready HTML with the same Blade partial as the page (GET /files/{uuid}/row), so that it looks the same. Polling GET /files/state: you send the uuids the page knows, it returns changes of their state and new files the page does not know (newest first, limited count); interval: every 30 s while the tab is visible (document.visibilityState), and every 10 s when there are rows waiting. The countdown and relative time are computed locally, not by requests. The request must be light (indexed fields).
+>
+> 5) Tests: scheduling, Undo in time, Undo after the time (409), deletion by the scheduler after the time with reason manual and a message, order scheduled/expired, uniq_key after Undo allows a new deletion, GRACE=0 gives an immediate deletion, /files/state (state changes and new files), /files/{uuid}/row. Update the README (duration, when the message arrives, the environment variable, why the scheduler runs every 10 s, the sync scheme) and PROMPTS.md (found by me by hand while testing). Check in the browser with two tabs (Upload and Files open at the same time): an upload in one appears in the other, deletion, Undo and the countdown work in sync. Show the full test output.
+
+**Reasoning:**
+
+- "No new fields" plus "a new status and the existing next_attempt_at" reuses the operation log as the single source of truth: the schedule, its run time and its history live in the same row that the scheduler already knows how to claim.
+- The exact SQL condition for Undo (`status = scheduled AND next_attempt_at > now`) against the scheduler's claim (`next_attempt_at <= now`) makes the race impossible by construction rather than by timing, and freeing `uniq_key` keeps one-operation-per-file intact.
+- "The message is sent at the moment of the real deletion" fixes what the notification means: an undone click must not produce an email.
+- Running the scheduler every 10 s makes "Deleting in 2 min" honest; with an every-minute schedule the file could live up to a minute longer than shown.
+- Sync is split into an instant same-browser channel and a light polling fallback, with the polling rate tied to visibility and to pending rows, and rows rendered by the same partial, so the pages look identical whichever way a row arrives.
+- The test list names the edge cases that matter (409 after the time, order with expired files, `uniq_key` after Undo, `GRACE=0`).
+
+**What happened:**
+
+- **Server.**
+  - Migration `000005` adds `scheduled` (id 4). `config/files.php` reads `DELETE_GRACE_SECONDS`.
+  - `FileDeletionService` got `scheduleManual()` and `restore()`. `FileOperationLog` got the atomic `claimScheduled()` and the `dueScheduled` scope.
+  - `files:process` runs due scheduled deletions before expired files, and the schedule is now `everyTenSeconds()->withoutOverlapping(10)`.
+  - New endpoints `POST /files/{uuid}/restore`, `GET /files/{uuid}/row` and `GET /files/state`.
+  - The table row moved to a Blade partial used by the page and by `/row`, so a reloaded page shows scheduled rows with their countdown.
+- **Client.**
+  - New `file-sync.js` handles BroadcastChannel and polling.
+  - `time.js` got the countdown; `files.js` was rewritten.
+  - `upload.js` got the scheduled state (hourglass icon, countdown, Undo), Undo itself and sync. The trash no longer asks for confirmation.
+- **Tests.**
+  - The existing `DeletionTest` covers the immediate path and failed against the new default (120 s). It now sets `DELETE_GRACE_SECONDS=0` explicitly; the delayed path has its own test classes.
+  - New: `ScheduledDeletionTest` (11 tests) and `FileSyncEndpointsTest` (7 tests). All of them passed on the first run, so two temporary mutations checked that they can fail. Running expired files before scheduled ones, and Undo without the time condition, were each caught by one test; the code was then restored.
+  - 61 passed (300 assertions).
+- **Browser.** `/files` and `/` were open at the same time; details are in the README.
+  - Uploads appeared in the other tab, and the countdown, Undo, re-scheduling after Undo and the scheduler's deletion were reflected in both tabs.
+  - The scheduler deleted the files 3-4 s after their run time, and the consumer logged the emails at the same second.
+  - A file uploaded with curl appeared on `/files` through polling after 15 s.
+- **Found and fixed in the browser.** Right after the click the countdown read "Deleting in 1 min": 119.7 s rounded down to whole minutes. The countdown now rounds to the nearest minute: 2 min for the first 30 s, 1 min until 60 s remain, then "less than a minute". I checked the values in Node.
+- **Choices I made.** A scheduled row on Upload gets a grey hourglass icon ("Deletion scheduled"). Files page alerts are shown only for errors and for the immediate path (`GRACE=0`), because the row itself shows the countdown and the deletion.
+- **Not checked in the browser:** the 409 answer to a late Undo (only by tests), polling being paused in a hidden tab, other browsers.

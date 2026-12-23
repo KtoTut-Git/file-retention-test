@@ -6,6 +6,7 @@
     <style>
         #files-table .file-name { min-width: 12rem; }
         #alerts .alert { overflow-wrap: anywhere; }
+        #files-table .js-row-note:empty { display: none; }
         /* Below lg the relative hint goes under the date so that the table fits 768 px. */
         @media (max-width: 991.98px) {
             #files-table .expires-cell .js-relative { display: block; }
@@ -29,7 +30,8 @@
 
     <div class="card shadow-sm">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0" id="files-table">
+            <table class="table table-hover align-middle mb-0" id="files-table"
+                   data-state-url="{{ route('files.state') }}" data-live="{{ $live ? 1 : 0 }}" data-last-id="{{ $lastId }}">
                 <thead class="table-light">
                 <tr>
                     <th>Name</th>
@@ -41,28 +43,7 @@
                 </thead>
                 <tbody>
                 @forelse($files as $file)
-                    <tr data-name="{{ $file->safeName() }}">
-                        <td>
-                            <div class="file-name d-flex align-items-start gap-1">
-                                <div class="name-clamp">
-                                    <a href="{{ route('files.download', $file) }}" title="{{ $file->safeName() }}">{{ $file->safeName() }}</a>
-                                </div>
-                                <span class="badge text-bg-secondary ms-1 mt-1 text-uppercase flex-shrink-0 d-none d-md-inline-block">{{ $file->extension }}</span>
-                            </div>
-                            <div class="small text-secondary d-md-none">{{ strtoupper($file->extension) }} &middot; {{ $file->humanSize() }}</div>
-                        </td>
-                        <td class="text-end text-nowrap d-none d-md-table-cell">{{ $file->humanSize() }}</td>
-                        <td class="text-nowrap d-none d-md-table-cell">@include('files.partials.time', ['at' => $file->created_at])</td>
-                        <td class="text-nowrap expires-cell">
-                            @include('files.partials.time', ['at' => $file->expires_at])
-                            <small class="text-secondary js-relative" data-until="{{ $file->expires_at->toIso8601String() }}"></small>
-                        </td>
-                        <td class="text-end">
-                            <button type="button" class="btn btn-sm btn-link link-danger p-0 js-delete"
-                                    title="Delete" aria-label="Delete file"
-                                    data-url="{{ route('files.destroy', $file) }}"><i class="bi bi-trash" aria-hidden="true"></i></button>
-                        </td>
-                    </tr>
+                    @include('files.partials.row', ['file' => $file, 'state' => \App\Support\FileState::of(true, $operations->get($file->uuid))])
                 @empty
                     <tr class="js-empty"><td colspan="5" class="text-center text-secondary py-4">No files yet.</td></tr>
                 @endforelse
@@ -75,5 +56,6 @@
 @endsection
 
 @push('scripts')
+    <script src="{{ asset('js/file-sync.js') }}"></script>
     <script src="{{ asset('js/files.js') }}"></script>
 @endpush

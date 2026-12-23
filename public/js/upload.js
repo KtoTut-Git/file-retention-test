@@ -19,6 +19,7 @@ $(function () {
         rejected: ['bi-x-circle text-danger', 'Rejected'],
         uploadFailed: ['bi-x-circle text-danger', 'Upload failed'],
         deleted: ['bi-dash-circle text-secondary', 'Deleted'],
+        scheduled: ['bi-hourglass-split text-secondary', 'Deletion scheduled'],
         deleteFailed: ['bi-exclamation-circle text-danger', 'Delete failed'],
         deletePending: ['bi-exclamation-circle text-warning', 'Deletion in progress']
     };
@@ -76,18 +77,73 @@ $(function () {
     function markUploaded($row, data) {
         const $link = $('<a></a>').attr({ href: data.download_url, title: data.name }).text(data.name);
         $row.find('.name').empty().attr('title', data.name).append($link);
+        $row.attr('data-uuid', data.uuid).data('file', data);
         $row.find('.actions').append(
             $('<button type="button" class="btn btn-sm btn-link link-danger p-0 js-delete" title="Delete" aria-label="Delete file">' +
-                '<i class="bi bi-trash" aria-hidden="true"></i></button>').data({ url: data.delete_url, name: data.name })
+                '<i class="bi bi-trash" aria-hidden="true"></i></button>').data({ url: data.delete_url, name: data.name }),
+            $('<button type="button" class="btn btn-sm btn-link link-secondary p-0 js-restore d-none" title="Undo" aria-label="Undo delete">' +
+                '<i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>').data({ url: data.restore_url })
         );
+        setActive($row);
+        FileSync.publish('uploaded', { uuid: data.uuid, row_url: data.row_url });
+    }
+
+    // --- States of an uploaded row: active, scheduled (countdown + Undo), deleting, deleted -----------------
+
+    function setActive($row) {
+        const data = $row.data('file');
+        $row.attr('data-state', 'active').removeClass('list-group-item-secondary text-body-secondary');
+        $row.find('.js-delete').removeClass('d-none').prop('disabled', false);
+        $row.find('.js-restore').addClass('d-none').prop('disabled', false);
         setState($row, 'uploaded', 'text-success', ['Will be deleted at ', AppTime.element(data.expires_at, 'local')], data.uploaded_at);
     }
 
+    function setScheduled($row, deleteAt) {
+        $row.attr('data-state', 'scheduled').addClass('list-group-item-secondary text-body-secondary');
+        const countdown = document.createElement('span');
+        countdown.className = 'js-countdown';
+        countdown.dataset.until = deleteAt;
+        setState($row, 'scheduled', 'text-secondary', [countdown], new Date());
+        AppTime.refreshRelative($row[0]);
+        $row.find('.js-delete').addClass('d-none');
+        $row.find('.js-restore').removeClass('d-none').prop('disabled', false);
+    }
+
+    function setDeleting($row) {
+        $row.attr('data-state', 'deleting').addClass('list-group-item-secondary text-body-secondary');
+        $row.find('.js-delete, .js-restore').addClass('d-none');
+        setState($row, 'scheduled', 'text-secondary', 'Deleting...', new Date());
+    }
+
     function markDeleted($row, at, note) {
-        $row.addClass('list-group-item-secondary text-body-secondary');
+        $row.attr('data-state', 'deleted').addClass('list-group-item-secondary text-body-secondary');
         $row.find('.name').text($row.find('.name').text());
         $row.find('.actions').empty();
         setState($row, 'deleted', 'text-secondary', note || '', at);
+    }
+
+    /** @param {{state: string, delete_at: ?string, deleted_at: ?string}} state */
+    function applyState($row, state) {
+        const current = $row.attr('data-state');
+        if (current === 'deleted' || (state.state === current && state.state !== 'scheduled')) {
+            return;
+        }
+        if (state.state === 'active') {
+            setActive($row);
+        } else if (state.state === 'scheduled') {
+            if (current !== 'scheduled' || $row.find('.js-countdown').attr('data-until') !== state.delete_at) {
+                setScheduled($row, state.delete_at);
+            }
+        } else if (state.state === 'deleting') {
+            setDeleting($row);
+        } else {
+            markDeleted($row, state.deleted_at || new Date());
+            FileSync.publish('deleted', { uuid: $row.attr('data-uuid'), deleted_at: state.deleted_at });
+        }
+    }
+
+    function rowOf(uuid) {
+        return $results.children('li').filter(function () { return this.dataset.uuid === uuid; });
     }
 
     // Client-side checks are only for quick feedback; the server validates every file again.
@@ -198,16 +254,21 @@ $(function () {
     $results.on('click', '.js-delete', function () {
         const $button = $(this);
         const $row = $button.closest('li');
-        if (!window.confirm('Delete "' + $button.data('name') + '"?')) {
-            return;
-        }
 
         $button.prop('disabled', true);
         $.ajax({ url: $button.data('url'), method: 'DELETE', dataType: 'json' })
             .done(function (response) {
+                if (response.status === 'scheduled') {
+                    setScheduled($row, response.delete_at);
+                    FileSync.publish('scheduled', { uuid: $row.attr('data-uuid'), delete_at: response.delete_at });
+                    poller.reschedule();
+                    return;
+                }
+                // DELETE_GRACE_SECONDS=0: the deletion ran in this request.
                 const at = response.deleted_at || new Date();
                 if (response.file_deleted) {
                     markDeleted($row, at, response.status === 'done' ? '' : 'The notification will be retried automatically.');
+                    FileSync.publish('deleted', { uuid: $row.attr('data-uuid'), deleted_at: response.deleted_at });
                     return;
                 }
                 $button.prop('disabled', false);
@@ -226,5 +287,60 @@ $(function () {
                 setState($row, 'deleteFailed', 'text-danger',
                     withPeriod((xhr.responseJSON && xhr.responseJSON.message) || 'Delete failed (HTTP ' + xhr.status + ')'), new Date());
             });
+    });
+
+    $results.on('click', '.js-restore', function () {
+        const $button = $(this);
+        const $row = $button.closest('li');
+
+        $button.prop('disabled', true);
+        $.ajax({ url: $button.data('url'), method: 'POST', dataType: 'json' })
+            .done(function () {
+                setActive($row);
+                FileSync.publish('restored', { uuid: $row.attr('data-uuid') });
+            })
+            .fail(function (xhr) {
+                $button.prop('disabled', false);
+                setState($row, 'deleteFailed', 'text-danger',
+                    withPeriod((xhr.responseJSON && xhr.responseJSON.message) || 'Undo failed (HTTP ' + xhr.status + ')'), new Date());
+                poller.now(); // show the real state (deleting / deleted)
+            });
+    });
+
+    // --- Sync with other tabs and with the server ----------------------------------------------------------
+
+    FileSync.subscribe(function (event) {
+        const $row = rowOf(event.uuid);
+        if (!$row.length) {
+            return;
+        }
+        if (event.type === 'scheduled') {
+            applyState($row, { state: 'scheduled', delete_at: event.delete_at });
+        } else if (event.type === 'restored') {
+            applyState($row, { state: 'active' });
+        } else if (event.type === 'deleted' && $row.attr('data-state') !== 'deleted') {
+            markDeleted($row, event.deleted_at || new Date());
+        }
+        poller.reschedule();
+    });
+
+    const poller = FileSync.startPolling({
+        url: $zone.data('state-url'),
+        knownUuids: function () {
+            return $results.children('li[data-uuid]').not('[data-state="deleted"]').map(function () {
+                return this.dataset.uuid;
+            }).get();
+        },
+        hasPending: function () {
+            return $results.children('li[data-state="scheduled"], li[data-state="deleting"]').length > 0;
+        },
+        onResult: function (result) {
+            $.each(result.files || {}, function (uuid, state) {
+                const $row = rowOf(uuid);
+                if ($row.length) {
+                    applyState($row, state);
+                }
+            });
+        }
     });
 });

@@ -21,7 +21,8 @@
     <div class="row justify-content-center">
         <div class="col-lg-8">
             <div class="card shadow-sm drop-zone" id="drop-zone"
-                 data-url="{{ route('files.store') }}" data-max-bytes="{{ $maxSizeKb * 1024 }}">
+                 data-url="{{ route('files.store') }}" data-max-bytes="{{ $maxSizeKb * 1024 }}"
+                 data-state-url="{{ route('files.state') }}">
                 <div class="card-body">
                     <h1 class="h4 mb-3">Upload documents</h1>
                     <p class="text-secondary small mb-3">
@@ -45,5 +46,6 @@
 @endsection
 
 @push('scripts')
+    <script src="{{ asset('js/file-sync.js') }}"></script>
     <script src="{{ asset('js/upload.js') }}"></script>
 @endpush

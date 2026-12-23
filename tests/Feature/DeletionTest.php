@@ -30,6 +30,8 @@ class DeletionTest extends TestCase
         parent::setUp();
         Storage::fake('local');
         Carbon::setTestNow('2026-12-23 12:00:00');
+        // These tests cover the deletion itself; the Undo window is covered by ScheduledDeletionTest.
+        config(['files.delete_grace_seconds' => 0]);
         $this->publisher = new FakePublisher();
         $this->app->instance(NotificationPublisher::class, $this->publisher);
     }

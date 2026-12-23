@@ -81,6 +81,21 @@ class FileOperationLog extends Model
         return $claimed;
     }
 
+    /** Atomically starts a scheduled deletion whose Undo window is over; Undo deletes the same row only before that time. */
+    public function claimScheduled(): bool
+    {
+        $claimed = static::whereKey($this->id)
+            ->where('status_id', OperationStatus::Scheduled)
+            ->where('next_attempt_at', '<=', now())
+            ->update(['status_id' => OperationStatus::InProcess, 'updated_at' => now()]) === 1;
+
+        if ($claimed) {
+            $this->refresh();
+        }
+
+        return $claimed;
+    }
+
     /** Same idea for in_process rows left behind by a crashed worker (not touched for STUCK_AFTER_MINUTES). */
     public function claimStuck(): bool
     {
@@ -106,6 +121,13 @@ class FileOperationLog extends Model
     {
         return $query->where('status_id', OperationStatus::Error)
             ->where('attempt', '<=', self::MAX_RETRIES)
+            ->where('next_attempt_at', '<=', now());
+    }
+
+    /** Scheduled operations whose Undo window is over. */
+    public function scopeDueScheduled(Builder $query): Builder
+    {
+        return $query->where('status_id', OperationStatus::Scheduled)
             ->where('next_attempt_at', '<=', now());
     }
 
