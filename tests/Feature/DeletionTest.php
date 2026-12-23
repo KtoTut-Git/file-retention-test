@@ -71,7 +71,7 @@ class DeletionTest extends TestCase
 
         $this->deleteJson(route('files.destroy', $file))
             ->assertOk()
-            ->assertJson(['status' => 'done', 'file_deleted' => true]);
+            ->assertJson(['status' => 'done', 'file_deleted' => true, 'deleted_at' => '2026-12-23T12:00:00+00:00']);
 
         $this->assertFullyDeleted($file);
         $log = $this->deleteLog($file);
@@ -128,7 +128,7 @@ class DeletionTest extends TestCase
 
         $this->deleteJson(route('files.destroy', $file))
             ->assertStatus(202)
-            ->assertJson(['status' => 'error', 'file_deleted' => true]);
+            ->assertJson(['status' => 'error', 'file_deleted' => true, 'deleted_at' => '2026-12-23T12:00:00+00:00']);
 
         $log = $this->deleteLog($file);
         $this->assertSame(OperationStatus::Error, $log->status_id);
@@ -249,7 +249,7 @@ class DeletionTest extends TestCase
 
         $this->deleteJson(route('files.destroy', $restored))
             ->assertStatus(202)
-            ->assertJson(['status' => 'error', 'file_deleted' => false]);
+            ->assertJson(['status' => 'error', 'file_deleted' => false, 'deleted_at' => null]);
 
         $this->assertSame(1, $this->deleteLog($file)->attempt);
         $this->assertTrue($disk->exists($restored->path()));

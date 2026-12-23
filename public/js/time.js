@@ -1,0 +1,93 @@
+// Shared time formatting for all pages: "YYYY-MM-DD HH:MM:SS" in the browser's time zone,
+// with the same moment in UTC in the title attribute.
+(function (global) {
+    function pad(n) {
+        return String(n).padStart(2, '0');
+    }
+
+    function toDate(value) {
+        return value instanceof Date ? value : new Date(value);
+    }
+
+    function datePart(d, utc) {
+        return utc
+            ? d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate())
+            : d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    }
+
+    function timePart(d, utc) {
+        return utc
+            ? pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds())
+            : pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    }
+
+    const AppTime = {
+        /** "YYYY-MM-DD HH:MM:SS", browser time zone */
+        local: function (value) {
+            const d = toDate(value);
+            return datePart(d, false) + ' ' + timePart(d, false);
+        },
+
+        /** "HH:MM:SS", browser time zone */
+        clock: function (value) {
+            return timePart(toDate(value), false);
+        },
+
+        /** "YYYY-MM-DD HH:MM:SS UTC" */
+        utc: function (value) {
+            const d = toDate(value);
+            return datePart(d, true) + ' ' + timePart(d, true) + ' UTC';
+        },
+
+        /** Human distance to a future moment, e.g. "in 23 h 59 min"; computed in the browser so it never goes stale. */
+        relative: function (value, now) {
+            const minutes = Math.floor((toDate(value).getTime() - (now ? toDate(now) : new Date()).getTime()) / 60000);
+            if (minutes < 0) {
+                return 'due for deletion';
+            }
+            if (minutes < 1) {
+                return 'in less than a minute';
+            }
+            const h = Math.floor(minutes / 60);
+            const m = minutes % 60;
+            return 'in ' + (h ? h + ' h ' : '') + m + ' min';
+        },
+
+        /**
+         * <time datetime="ISO UTC" title="... UTC">local text</time>
+         * @param {'local'|'clock'} format
+         */
+        element: function (value, format) {
+            const d = toDate(value);
+            const el = document.createElement('time');
+            el.dateTime = d.toISOString();
+            el.title = AppTime.utc(d);
+            el.textContent = format === 'clock' ? AppTime.clock(d) : AppTime.local(d);
+            return el;
+        },
+
+        /** Formats server-rendered <time class="js-time" datetime="..."> elements and relative hints inside root. */
+        localize: function (root) {
+            (root || document).querySelectorAll('time.js-time[datetime]').forEach(function (el) {
+                el.title = AppTime.utc(el.dateTime);
+                el.textContent = AppTime.local(el.dateTime);
+            });
+            AppTime.refreshRelative(root);
+        },
+
+        refreshRelative: function (root) {
+            (root || document).querySelectorAll('.js-relative[data-until]').forEach(function (el) {
+                el.textContent = '(' + AppTime.relative(el.dataset.until) + ')';
+            });
+        }
+    };
+
+    global.AppTime = AppTime;
+
+    if (typeof document !== 'undefined') {
+        document.addEventListener('DOMContentLoaded', function () {
+            AppTime.localize(document);
+            setInterval(function () { AppTime.refreshRelative(document); }, 30000);
+        });
+    }
+})(typeof window !== 'undefined' ? window : globalThis);

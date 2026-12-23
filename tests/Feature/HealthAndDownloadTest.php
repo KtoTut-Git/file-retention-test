@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\StoredFile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -83,5 +84,25 @@ class HealthAndDownloadTest extends TestCase
             ->assertSee('listed.pdf')
             ->assertSee('2 KB')
             ->assertSee(route('files.destroy', $file), false);
+    }
+
+    public function test_files_page_renders_machine_readable_utc_times_with_fallback_text(): void
+    {
+        Carbon::setTestNow('2026-12-23 13:33:05');
+        StoredFile::create([
+            'uuid' => (string) Str::uuid(),
+            'original_name' => 'timed.pdf',
+            'extension' => 'pdf',
+            'mime_type' => 'application/pdf',
+            'size' => 10,
+            'expires_at' => now()->addDay(),
+        ]);
+
+        $this->get(route('files.index'))
+            ->assertOk()
+            ->assertSee('<time class="js-time" datetime="2026-12-23T13:33:05+00:00" title="2026-12-23 13:33:05 UTC">2026-12-23 13:33:05 UTC</time>', false)
+            ->assertSee('<time class="js-time" datetime="2026-12-24T13:33:05+00:00" title="2026-12-24 13:33:05 UTC">2026-12-24 13:33:05 UTC</time>', false)
+            ->assertSee('data-until="2026-12-24T13:33:05+00:00"', false)
+            ->assertDontSee('from now');
     }
 }

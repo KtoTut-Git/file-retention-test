@@ -1,15 +1,16 @@
 # AI prompts used for this task
 
-- Only the **significant prompts** are listed here; in this project that turned out to be all of them: the raw log has 10 prompts, and there were no short confirmation-only prompts ("ok", "continue") to group - every approval was combined with instructions for the next step. The full, automatically timestamped log of every message is in [`docs/prompts-raw.md`](prompts-raw.md); the times below are taken from it.
+- Only the **significant prompts** are listed here; in this project that turned out to be all of them: the raw log has 11 prompts, and there were no short confirmation-only prompts ("ok", "continue") to group - every approval was combined with instructions for the next step. The full, automatically timestamped log of every message is in [`docs/prompts-raw.md`](prompts-raw.md); the times below are taken from it.
 - The development environment (PHP 8.4, Composer, Node 22, Docker via Colima, the prompt-logging hook) was prepared beforehand and is not part of the measured time.
 - Names of a previous project were redacted from `docs/prompts-raw.md` and from this file (shown as "[previous project]" or generalised); nothing else in the logs was changed.
 - Tool: Claude Code (model: Claude Opus 5.5).
 - Start: 2026-12-23 11:25 (Kyiv, first prompt)
-- End: 2026-12-23 15:24 (Kyiv, commit of step A, prompt 10). The first part ended at 13:21 with the commit of step 7.
-- Working periods in this session: 11:25 - 13:21 (prompts 1-9) and 15:15 - 15:24 (prompt 10).
+- End: 2026-12-23 15:44 (Kyiv, commit of step A2, prompt 11). Earlier parts ended at 13:21 (commit of step 7) and 15:24 (commit of step A).
+- Working periods in this session: 11:25 - 13:21 (prompts 1-9), 15:15 - 15:24 (prompt 10) and 15:37 - 15:44 (prompt 11).
 - Between 11:26 (plan delivered) and 12:14 (plan approved) no messages were sent in this session: I was reviewing the plan and discussing it in a separate Claude conversation (see below).
 - Between 13:21 and 15:15 (prompt 10) I tested the interface by hand on real files, discussed the fixes in a separate conversation, and was also away from the computer for about 30-40 minutes. This gap is not working time and is not counted. The two documentation commits at 13:53-13:54 (redaction of the previous project name, "How these prompts were produced") were also made in this gap, without prompts in the raw log.
-- Approximate active time: about 1 h 17 min - 11:25-11:26, 12:14-13:21 and 15:15-15:24. Counting the 11:26-12:14 plan review as well, about 2 h 05 min. Both figures are taken from the timestamps in `prompts-raw.md` and the commit times; they do not include the time spent in the separate conversation.
+- Between 15:24 (commit of step A) and 15:37 (prompt 11) no messages were sent in this session; prompt 11 is based on my manual testing of the interface in that gap. This gap is not counted either.
+- Approximate active time: about 1 h 24 min - 11:25-11:26, 12:14-13:21, 15:15-15:24 and 15:37-15:44. Counting the 11:26-12:14 plan review as well, about 2 h 12 min. Both figures are taken from the timestamps in `prompts-raw.md` and the commit times; they do not include the time spent in the separate conversation or on manual testing.
 
 ## How these prompts were produced
 
@@ -340,3 +341,49 @@ The problems in this prompt were found by me while testing the interface by hand
 - Browser check: the file chooser via the button, a mixed set on the hidden input, drag and drop with synthetic `DragEvent`s, the download link, cancel and confirm of deletion, a forced delete error shown in the row, re-upload after deletion, and the trash icon on `/files`. Details are in the README.
 - The browser check found one layout problem in my first version: the size column moved about 20 px in rows with long error messages, because the action column could shrink. Fixed with fixed widths and `flex-shrink-0`, then measured: the same right edge and top offset in all rows.
 - Tests: 42 passed (206 assertions), previously 36 (171).
+
+
+## 11. Step A2 - messages and times, found by manual testing (15:37)
+
+The problems in this prompt were found by me while testing the interface by hand after step A; Claude Code did not find them.
+
+**Original (Ukrainian):**
+
+> Крок A2. Дрібні UX-правки за результатами ручного тестування. Закоміть окремим комітом, коли тести зелені. Не пуш і не створюй репозиторій. Працюй лише в гілці main. Гілку backup-pre-redaction не чіпай, не перемикайся на неї і не видаляй.
+>
+> 1) Повідомлення на сторінці Files ("File deleted, notification queued." тощо) мають зникати самі через 5 секунд (плавно); повідомлення про помилку не зникають автоматично, а лишаються, поки я їх не закрию хрестиком. Текст має називати файл і час, наприклад: "report.pdf deleted at 15:33:05. Notification queued." (для результату з попередженням на кшталт "file deleted, notification will be retried" теж ім'я файлу і час). Кілька повідомлень поспіль не повинні накопичуватись: старі зникають за своїм таймером.
+>
+> 2) Єдиний формат часу на обох сторінках (Upload і Files): "YYYY-MM-DD HH:MM:SS" за місцевим часовим поясом браузера, а в підказці title показуй той самий момент в UTC. На сторінці Files дати "Uploaded" і "Deleted automatically" віддавай у <time datetime="...ISO UTC..."> і форматуй у браузері тим самим кодом (спільна JS-функція); без JS лишається запасний текст у UTC. Відносне "(23 hours from now)" теж рахуй у браузері або прибери, щоб воно не застарівало.
+>
+> 3) На сторінці Upload додай час у статуси рядків: "Uploaded at HH:MM:SS. Will be deleted at YYYY-MM-DD HH:MM:SS.", "Deleted at HH:MM:SS", а для відхилених файлів "Rejected at HH:MM:SS: <причина>". Помилки видалення і завантаження теж із часом.
+>
+> Перевір у браузері: видали кілька файлів поспіль на Files (повідомлення з іменами і часом, зникають через 5 с, помилка лишається), порівняй час на двох сторінках, статуси на Upload. Прожени всі тести й покажи повний вивід (додай тест на спільне форматування, якщо воно у PHP, або опиши ручну перевірку, якщо в JS). Онови README, якщо змінились описи сторінок, і додай запис у PROMPTS.md (знайдено мною вручну при тестуванні).
+
+**English translation (translation by Claude):**
+
+> Step A2. Small UX fixes based on manual testing. Commit them as a separate commit once the tests are green. Do not push and do not create a repository. Work only on the main branch. Do not touch the backup-pre-redaction branch, do not switch to it and do not delete it.
+>
+> 1) Messages on the Files page ("File deleted, notification queued." etc.) should disappear by themselves after 5 seconds (smoothly); error messages do not disappear automatically but stay until I close them with the cross. The text should name the file and the time, for example: "report.pdf deleted at 15:33:05. Notification queued." (for a result with a warning such as "file deleted, notification will be retried" also the file name and the time). Several messages in a row must not pile up: old ones disappear on their own timers.
+>
+> 2) One time format on both pages (Upload and Files): "YYYY-MM-DD HH:MM:SS" in the browser's local time zone, and the title tooltip shows the same moment in UTC. On the Files page render the "Uploaded" and "Deleted automatically" dates as <time datetime="...ISO UTC..."> and format them in the browser with the same code (a shared JS function); without JS a fallback text in UTC remains. Compute the relative "(23 hours from now)" in the browser too, or remove it, so that it does not go stale.
+>
+> 3) On the Upload page add the time to the row statuses: "Uploaded at HH:MM:SS. Will be deleted at YYYY-MM-DD HH:MM:SS.", "Deleted at HH:MM:SS", and for rejected files "Rejected at HH:MM:SS: <reason>". Delete and upload errors also with the time.
+>
+> Check in the browser: delete several files in a row on Files (messages with names and times, disappear after 5 s, an error stays), compare the time on the two pages, the statuses on Upload. Run all tests and show the full output (add a test for the shared formatting if it is in PHP, or describe the manual check if it is in JS). Update the README if the page descriptions changed, and add an entry to PROMPTS.md (found by me by hand while testing).
+
+**Reasoning:**
+
+- The example message ("report.pdf deleted at 15:33:05. Notification queued.") fixes the exact wording and leaves no room for a generic text: after several deletions in a row, a message without the file name and time does not say which file it is about.
+- The auto-hide rule is split by severity: confirmations go away by themselves, errors stay until the user has seen them.
+- One format, computed by one shared function in the browser, removes the mismatch between the pages (server-rendered UTC on one page and `toLocaleString()` on the other). `<time datetime>` keeps the exact UTC value in the markup, the UTC fallback keeps the page correct without JavaScript, and the tooltip lets anyone compare with server logs, which are in UTC.
+- The server-rendered "(23 hours from now)" was correct only at render time; computing it in the browser or dropping it removes stale text.
+- "Add a PHP test or describe the manual JS check" asks for evidence that matches where the logic lives, instead of a test that only looks like coverage.
+
+**What happened:**
+
+- New shared `public/js/time.js` (`AppTime`): local `YYYY-MM-DD HH:MM:SS`, `HH:MM:SS`, UTC tooltip, `<time>` elements, and a relative hint ("in 23 h 41 min") recomputed every 30 s. The layout loads it for both pages.
+- The Files page renders `<time class="js-time" datetime="...UTC...">` with UTC fallback text (a Blade partial); the server-side `diffForHumans()` was removed.
+- The JSON responses now carry `uploaded_at` (upload) and `deleted_at` (manual delete), so the times shown are the server's moments, not the browser's clock. Rejections and request failures use the browser's time.
+- Files page messages: success, warning and info messages fade out 5 s after they appear, each on its own timer; error messages stay until closed. A trailing period is no longer doubled when the server message already ends with one.
+- Tests: 43 passed (212 assertions). There are new assertions for `uploaded_at` and `deleted_at` (including `null` when the file was not deleted) and a test of the `<time>` markup and UTC fallback. The JS formatting is not covered by PHPUnit: I checked it by hand in Node for three time zones, including summer time, and in Chrome.
+- Browser check: details are in the README. It covered times on both pages, three deletions in a row with one forced error, the warning with RabbitMQ stopped (the scheduler then finished the operation on attempt 2), and the Upload page statuses. A file uploaded by hand at 15:30 during the manual testing was not touched.

@@ -39,6 +39,7 @@ class UploadTest extends TestCase
 
         $uuid = $response->json('data.uuid');
         $response->assertJsonPath('data.name', 'Annual report.pdf')
+            ->assertJsonPath('data.uploaded_at', '2026-12-23T12:00:00+00:00')
             ->assertJsonPath('data.expires_at', '2026-12-24T12:00:00+00:00')
             ->assertJsonPath('data.download_url', route('files.download', $uuid))
             ->assertJsonPath('data.delete_url', route('files.destroy', $uuid));

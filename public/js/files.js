@@ -1,6 +1,11 @@
 $(function () {
     const $alerts = $('#alerts');
     const $tbody = $('#files-table tbody');
+    const AUTO_HIDE_MS = 5000;
+
+    function withPeriod(text) {
+        return /[.!?]$/.test(text) ? text : text + '.';
+    }
 
     function removeRow($row) {
         $row.remove();
@@ -9,17 +14,32 @@ $(function () {
         }
     }
 
-    function showAlert(type, text) {
+    /**
+     * @param {string} type Bootstrap alert type
+     * @param {Array<string|Node>} parts strings are inserted as text, nodes as is
+     * @param {boolean} persistent errors stay until closed by the user
+     */
+    function showAlert(type, parts, persistent) {
         const $alert = $('<div class="alert alert-dismissible fade show" role="alert">' +
             '<span></span><button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>');
-        $alert.addClass('alert-' + type).find('span').text(text);
+        $alert.addClass('alert-' + type).find('span').append(parts.map(function (part) {
+            return typeof part === 'string' ? document.createTextNode(part) : part;
+        }));
         $alerts.prepend($alert);
+
+        if (!persistent) {
+            // Each alert has its own timer, so a series of deletions does not pile up messages.
+            setTimeout(function () {
+                $alert.fadeOut(600, function () { $alert.remove(); });
+            }, AUTO_HIDE_MS);
+        }
     }
 
     $('#files-table').on('click', '.js-delete', function () {
         const $button = $(this);
         const $row = $button.closest('tr');
-        if (!window.confirm('Delete "' + $row.data('name') + '"?')) {
+        const name = $row.data('name');
+        if (!window.confirm('Delete "' + name + '"?')) {
             return;
         }
 
@@ -27,23 +47,34 @@ $(function () {
 
         $.ajax({ url: $button.data('url'), method: 'DELETE', dataType: 'json' })
             .done(function (response) {
+                const at = AppTime.element(response.deleted_at || new Date(), 'clock');
                 if (response.file_deleted) {
                     $row.fadeOut(200, function () { removeRow($row); });
-                    showAlert(response.status === 'done' ? 'success' : 'warning', response.message);
+                    if (response.status === 'done') {
+                        showAlert('success', [name + ' deleted at ', at, '. Notification queued.'], false);
+                    } else {
+                        showAlert('warning', [name + ' deleted at ', at, '. The notification will be retried automatically.'], false);
+                    }
+                    return;
+                }
+
+                $button.prop('disabled', false);
+                if (response.status === 'in_process') {
+                    showAlert('warning', [name + ': deletion is already in progress (', at, ').'], false);
                 } else {
-                    $button.prop('disabled', false);
-                    showAlert('warning', response.message);
+                    showAlert('danger', [name + ': deletion failed at ', at, '. It will be retried automatically.'], true);
                 }
             })
             .fail(function (xhr) {
-                const removed = xhr.status === 404;
-                if (removed) {
+                const at = AppTime.element(new Date(), 'clock');
+                if (xhr.status === 404) {
                     removeRow($row);
-                } else {
-                    $button.prop('disabled', false);
+                    showAlert('info', [name + ' was already deleted (checked at ', at, ').'], false);
+                    return;
                 }
-                showAlert(removed ? 'info' : 'danger',
-                    removed ? 'The file was already deleted.' : ((xhr.responseJSON && xhr.responseJSON.message) || 'Delete failed.'));
+                $button.prop('disabled', false);
+                showAlert('danger', [name + ': delete failed at ', at, ': ' +
+                    withPeriod((xhr.responseJSON && xhr.responseJSON.message) || 'HTTP ' + xhr.status)], true);
             });
     });
 });

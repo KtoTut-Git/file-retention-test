@@ -30,10 +30,10 @@
                             <span class="badge text-bg-secondary ms-1 text-uppercase">{{ $file->extension }}</span>
                         </td>
                         <td class="text-end text-nowrap">{{ $file->humanSize() }}</td>
-                        <td class="text-nowrap">{{ $file->created_at->format('Y-m-d H:i') }} UTC</td>
+                        <td class="text-nowrap">@include('files.partials.time', ['at' => $file->created_at])</td>
                         <td class="text-nowrap">
-                            {{ $file->expires_at->format('Y-m-d H:i') }} UTC
-                            <small class="text-secondary">({{ $file->expires_at->diffForHumans() }})</small>
+                            @include('files.partials.time', ['at' => $file->expires_at])
+                            <small class="text-secondary js-relative" data-until="{{ $file->expires_at->toIso8601String() }}"></small>
                         </td>
                         <td class="text-end">
                             <button type="button" class="btn btn-sm btn-link link-danger p-0 js-delete"

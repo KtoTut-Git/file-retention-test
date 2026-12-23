@@ -32,13 +32,26 @@ $(function () {
         return $row;
     }
 
+    function withPeriod(text) {
+        return /[.!?]$/.test(text) ? text : text + '.';
+    }
+
+    /** @param {string|Array<string|Node>} message strings are inserted as text, nodes (e.g. <time>) as is */
     function setStatus($row, cssClass, message) {
-        $row.find('.status').removeClass('text-secondary text-success text-danger text-warning').addClass(cssClass).text(message);
+        const parts = Array.isArray(message) ? message : [message];
+        $row.find('.status').removeClass('text-secondary text-success text-danger text-warning').addClass(cssClass)
+            .empty().append(parts.map(function (part) {
+                return typeof part === 'string' ? document.createTextNode(part) : part;
+            }));
     }
 
     function finish($row, ok, message) {
         $row.find('.progress').remove();
         setStatus($row, ok ? 'text-success' : 'text-danger', message);
+    }
+
+    function reject($row, reason) {
+        finish($row, false, ['Rejected at ', AppTime.element(new Date(), 'clock'), ': ' + withPeriod(reason)]);
     }
 
     function markUploaded($row, data) {
@@ -48,15 +61,15 @@ $(function () {
             $('<button type="button" class="btn btn-sm btn-link link-danger p-0 js-delete" title="Delete" aria-label="Delete file">' +
                 '<i class="bi bi-trash" aria-hidden="true"></i></button>').data({ url: data.delete_url, name: data.name })
         );
-        const expires = new Date(data.expires_at).toLocaleString();
-        finish($row, true, 'Uploaded. Will be deleted at ' + expires + '.');
+        finish($row, true, ['Uploaded at ', AppTime.element(data.uploaded_at, 'clock'),
+            '. Will be deleted at ', AppTime.element(data.expires_at, 'local'), '.']);
     }
 
-    function markDeleted($row, note) {
+    function markDeleted($row, at, note) {
         $row.addClass('list-group-item-secondary text-body-secondary');
         $row.find('.name').text($row.find('.name').text());
         $row.find('.actions').empty();
-        setStatus($row, 'text-secondary', note ? 'Deleted. ' + note : 'Deleted');
+        setStatus($row, 'text-secondary', ['Deleted at ', AppTime.element(at, 'clock')].concat(note ? ['. ' + note] : []));
     }
 
     // Client-side checks are only for quick feedback; the server validates every file again.
@@ -96,10 +109,12 @@ $(function () {
             markUploaded($row, response.data);
         }).fail(function (xhr) {
             const json = xhr.responseJSON || {};
-            const message = (json.errors && json.errors.file && json.errors.file[0])
-                || json.message
-                || (xhr.status === 413 ? 'The file is too large.' : 'Upload failed (HTTP ' + xhr.status + ').');
-            finish($row, false, message);
+            if (xhr.status === 422 || xhr.status === 413) {
+                reject($row, (json.errors && json.errors.file && json.errors.file[0]) || json.message || 'The file is too large.');
+                return;
+            }
+            finish($row, false, ['Upload failed at ', AppTime.element(new Date(), 'clock'),
+                ': ' + withPeriod(json.message || 'HTTP ' + xhr.status)]);
         });
     }
 
@@ -108,7 +123,7 @@ $(function () {
             const $row = addRow(file);
             const error = clientError(file);
             if (error) {
-                finish($row, false, error);
+                reject($row, error);
                 return;
             }
             queue = queue.then(function () {
@@ -173,20 +188,26 @@ $(function () {
         $button.prop('disabled', true);
         $.ajax({ url: $button.data('url'), method: 'DELETE', dataType: 'json' })
             .done(function (response) {
+                const at = response.deleted_at || new Date();
                 if (response.file_deleted) {
-                    markDeleted($row, response.status === 'done' ? '' : response.message);
+                    markDeleted($row, at, response.status === 'done' ? '' : 'The notification will be retried automatically.');
+                    return;
+                }
+                $button.prop('disabled', false);
+                if (response.status === 'in_process') {
+                    setStatus($row, 'text-warning', ['Deletion is already in progress (', AppTime.element(at, 'clock'), ').']);
                 } else {
-                    $button.prop('disabled', false);
-                    setStatus($row, 'text-warning', response.message);
+                    setStatus($row, 'text-danger', ['Delete failed at ', AppTime.element(at, 'clock'), '. It will be retried automatically.']);
                 }
             })
             .fail(function (xhr) {
                 if (xhr.status === 404) {
-                    markDeleted($row, 'The file was already deleted.');
+                    markDeleted($row, new Date(), 'The file was already deleted.');
                     return;
                 }
                 $button.prop('disabled', false);
-                setStatus($row, 'text-danger', (xhr.responseJSON && xhr.responseJSON.message) || 'Delete failed.');
+                setStatus($row, 'text-danger', ['Delete failed at ', AppTime.element(new Date(), 'clock'),
+                    ': ' + withPeriod((xhr.responseJSON && xhr.responseJSON.message) || 'HTTP ' + xhr.status)]);
             });
     });
 });

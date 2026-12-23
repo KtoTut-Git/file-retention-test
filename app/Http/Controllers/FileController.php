@@ -43,6 +43,7 @@ class FileController extends Controller
                 'uuid' => $file->uuid,
                 'name' => $file->safeName(),
                 'size' => $file->size,
+                'uploaded_at' => $file->created_at->toIso8601String(),
                 'expires_at' => $file->expires_at->toIso8601String(),
                 'download_url' => route('files.download', $file),
                 'delete_url' => route('files.destroy', $file),
@@ -73,6 +74,7 @@ class FileController extends Controller
         return response()->json([
             'status' => $log->status_id->code(),
             'file_deleted' => $fileGone,
+            'deleted_at' => $fileGone ? $log->updated_at->toIso8601String() : null,
             'message' => $message,
         ], $log->status_id === OperationStatus::Done ? 200 : 202);
     }

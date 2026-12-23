@@ -33,6 +33,7 @@
 <script>
     $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') } });
 </script>
+<script src="{{ asset('js/time.js') }}"></script>
 @stack('scripts')
 </body>
 </html>
