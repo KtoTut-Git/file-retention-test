@@ -39,7 +39,9 @@ class UploadTest extends TestCase
 
         $uuid = $response->json('data.uuid');
         $response->assertJsonPath('data.name', 'Annual report.pdf')
-            ->assertJsonPath('data.expires_at', '2026-12-24T12:00:00+00:00');
+            ->assertJsonPath('data.expires_at', '2026-12-24T12:00:00+00:00')
+            ->assertJsonPath('data.download_url', route('files.download', $uuid))
+            ->assertJsonPath('data.delete_url', route('files.destroy', $uuid));
 
         Storage::disk('local')->assertExists('uploads/'.$uuid);
         $this->assertDatabaseHas('stored_files', [
@@ -70,12 +72,32 @@ class UploadTest extends TestCase
         ]);
     }
 
+    public function test_word_saved_docx_detected_as_octet_stream_is_accepted(): void
+    {
+        $file = Documents::wordSavedDocx();
+        $this->assertSame('application/octet-stream', AllowedDocument::detectMime($file->getRealPath()),
+            'Precondition: fileinfo must not recognise this layout, otherwise the test covers nothing.');
+
+        $uuid = $this->upload($file)->assertCreated()->json('data.uuid');
+
+        $this->assertDatabaseHas('stored_files', ['uuid' => $uuid, 'mime_type' => AllowedDocument::DOCX_MIME]);
+    }
+
     public static function rejectedFiles(): array
     {
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+
         return [
             'text renamed to .pdf' => [fn () => UploadedFile::fake()->createWithContent('fake.pdf', 'just text'), 'does not match the .pdf'],
             'pdf renamed to .docx' => [fn () => Documents::pdf('fake.docx'), 'does not match the .docx'],
+            'text renamed to .docx' => [fn () => UploadedFile::fake()->createWithContent('fake.docx', 'just text'), 'does not match the .docx'],
+            'png renamed to .docx' => [fn () => UploadedFile::fake()->createWithContent('fake.docx', $png), 'does not match the .docx'],
+            'xlsx renamed to .docx' => [fn () => Documents::zip('sheet.docx', [
+                '[Content_Types].xml' => '<Types/>', '_rels/.rels' => '<Relationships/>', 'xl/workbook.xml' => '<workbook/>',
+            ]), 'does not match the .docx'],
             'zip without word/document.xml' => [fn () => Documents::zip('fake.docx', ['readme.txt' => 'hi']), 'not a valid DOCX'],
+            'zip without [Content_Types].xml' => [fn () => Documents::zip('fake.docx', ['readme.txt' => 'hi', 'word/document.xml' => '<w/>']), 'not a valid DOCX'],
+            'random bytes renamed to .docx' => [fn () => UploadedFile::fake()->createWithContent('fake.docx', str_repeat("\x00\x01\x02\xff", 64)), 'not a valid DOCX'],
             'wrong extension' => [fn () => Documents::pdf('report.txt'), 'Only PDF and DOCX'],
             'larger than 10 MB' => [fn () => UploadedFile::fake()->create('big.pdf', 10241, 'application/pdf'), 'larger than 10 MB'],
         ];

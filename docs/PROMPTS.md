@@ -1,12 +1,15 @@
 # AI prompts used for this task
 
-- Only the **significant prompts** are listed here; in this project that turned out to be all of them: the raw log has 9 prompts, and there were no short confirmation-only prompts ("ok", "continue") to group - every approval was combined with instructions for the next step. The full, automatically timestamped log of every message is in [`docs/prompts-raw.md`](prompts-raw.md); the times below are taken from it.
+- Only the **significant prompts** are listed here; in this project that turned out to be all of them: the raw log has 10 prompts, and there were no short confirmation-only prompts ("ok", "continue") to group - every approval was combined with instructions for the next step. The full, automatically timestamped log of every message is in [`docs/prompts-raw.md`](prompts-raw.md); the times below are taken from it.
 - The development environment (PHP 8.4, Composer, Node 22, Docker via Colima, the prompt-logging hook) was prepared beforehand and is not part of the measured time.
 - Names of a previous project were redacted from `docs/prompts-raw.md` and from this file (shown as "[previous project]" or generalised); nothing else in the logs was changed.
 - Tool: Claude Code (model: Claude Opus 5.5).
 - Start: 2026-12-23 11:25 (Kyiv, first prompt)
-- End: 2026-12-23 13:21 (Kyiv, final commit)
-- Approximate active time: about 1 h 56 min wall-clock between the first prompt and the final commit (before the final documentation edits). Between 11:26 (plan delivered) and 12:14 (plan approved) no messages were sent in this session: I was reviewing the plan and discussing it in a separate Claude conversation (see below). Continuous implementation: 12:14 - 13:21 (about 1 h 07 min).
+- End: 2026-12-23 15:24 (Kyiv, commit of step A, prompt 10). The first part ended at 13:21 with the commit of step 7.
+- Working periods in this session: 11:25 - 13:21 (prompts 1-9) and 15:15 - 15:24 (prompt 10).
+- Between 11:26 (plan delivered) and 12:14 (plan approved) no messages were sent in this session: I was reviewing the plan and discussing it in a separate Claude conversation (see below).
+- Between 13:21 and 15:15 (prompt 10) I tested the interface by hand on real files, discussed the fixes in a separate conversation, and was also away from the computer for about 30-40 minutes. This gap is not working time and is not counted. The two documentation commits at 13:53-13:54 (redaction of the previous project name, "How these prompts were produced") were also made in this gap, without prompts in the raw log.
+- Approximate active time: about 1 h 17 min - 11:25-11:26, 12:14-13:21 and 15:15-15:24. Counting the 11:26-12:14 plan review as well, about 2 h 05 min. Both figures are taken from the timestamps in `prompts-raw.md` and the commit times; they do not include the time spent in the separate conversation.
 
 ## How these prompts were produced
 
@@ -275,3 +278,65 @@ Prompts were written in Ukrainian unless noted otherwise. Each entry has the ori
 - "Do not push" keeps publishing under my control.
 
 **What happened:** the clean clone (at the commit "Add PHPUnit feature tests against MySQL testing database", no override) started healthy in 38 s (with Docker layer cache), bootstrapped itself (composer, key, 7 migrations, testing DB via init script), and passed the full manual checklist and the 36 tests; details are in the README. The override file was then deleted, and the main stack also started without it. No short "ok"-only prompts existed to group (see header).
+
+
+## 10. Step A - a bug and UX problems found by manual testing (15:15)
+
+The problems in this prompt were found by me while testing the interface by hand on real files after step 7; Claude Code did not find them.
+
+**Original (Ukrainian):**
+
+> Крок A. Тестуючи інтерфейс вручну на справжніх файлах, я знайшов помилку і кілька UX-проблем. Виправ усе одним кроком і закоміть окремим комітом, коли тести зелені. Не пуш і не створюй репозиторій.
+>
+> 1) ПОМИЛКА: справжній DOCX (резюме, 50 КБ, відкривається у Word) відхиляється з повідомленням "detected: application/octet-stream". На хості file(1) бачить application/zip, ZipArchive відкриває файл, є word/document.xml і [Content_Types].xml, але finfo у контейнері повертає octet-stream (в архіві спершу йдуть записи-папки). Виправ AllowedDocument: для DOCX рішення приймай за структурою архіву (відкривається ZipArchive, є [Content_Types].xml і word/document.xml); MIME від finfo для DOCX використовуй лише щоб явно відсікати очевидно інше (текст, PDF, зображення), application/zip і application/octet-stream допускай. PDF і далі перевіряй за реальним вмістом. Додай тест на DOCX, зібраний як у Word (спершу записи-папки; якщо octet-stream не відтворюється синтетично, зроби юніт-тест правила), усі наявні тести на підробки мають лишитись зеленими. НЕ додавай мій файл резюме в репозиторій; для ручної перевірки можеш на час скопіювати його з /Users/ktotutmac/Downloads/ у контейнер і потім видалити.
+>
+> 2) Зона завантаження замість нативного input: прихований input type=file, англомовна кнопка "Choose files" і підказка "or drop files here"; перетягування працює на всю картку з підсвіткою. Файли, що не підходять (розширення, розмір), показуй у списку одразу з помилкою, придатні завантажуються АВТОМАТИЧНО. Кнопку Upload прибери. Сервер усе одно валідує все, тож перетягування довільних файлів безпечне.
+>
+> 3) Рядок успішного завантаження: ім'я файлу стає посиланням на скачування (як на сторінці Files), без окремої кнопки Download. Видалення: іконка кошика (Bootstrap Icons, bi-trash, підключи з CDN з SRI, який обчисли сам із завантаженого файлу) з title="Delete" і aria-label="Delete file"; поки що видалення миттєве із підтвердженням confirm(); після успіху рядок стає сірим із написом "Deleted" (посилання й іконка зникають), помилки показуй у рядку. Розмір файлу вирівняй по верхньому краю в усіх рядках однаково.
+>
+> 4) На сторінці Files кнопку Delete теж заміни іконкою кошика (така сама, з title і aria-label), поведінка поки та сама.
+>
+> Перевір у браузері: вибір кнопкою і перетягуванням, змішаний набір (PDF, DOCX, txt, png, файл більше 10 МБ), видалення з рядка, повторне завантаження після видалення, сторінка Files. Прожени всі тести й покажи повний вивід. Онови README, якщо змінились описи валідації чи сторінок.
+>
+> Документація: додай у PROMPTS.md запис про цей промпт (проблеми знайдені мною вручну при тестуванні). У шапку додай чесну примітку: між промптом 9 (13:15) і цим промптом я вручну тестував інтерфейс, обговорював правки в окремій розмові, а також відходив з комп'ютера приблизно на 30-40 хвилин; цей проміжок не робочий час. Перерахуй "Approximate active time" за часами з prompts-raw.md з урахуванням цього, без прикрас.
+>
+> Працюй лише в гілці main. Гілку backup-pre-redaction не чіпай, не перемикайся на неї і не видаляй.
+
+**English translation (translation by Claude):**
+
+> Step A. While testing the interface by hand on real files, I found a bug and several UX problems. Fix everything in one step and commit it as a separate commit once the tests are green. Do not push and do not create a repository.
+>
+> 1) BUG: a real DOCX (a CV, 50 KB, opens in Word) is rejected with "detected: application/octet-stream". On the host file(1) sees application/zip, ZipArchive opens the file, word/document.xml and [Content_Types].xml are there, but finfo in the container returns octet-stream (the archive starts with directory entries). Fix AllowedDocument: for DOCX decide by the archive structure (opens with ZipArchive, has [Content_Types].xml and word/document.xml); use the finfo MIME for DOCX only to reject content that is clearly something else (text, PDF, images), allow application/zip and application/octet-stream. Keep checking PDF by its real content. Add a test for a DOCX built the way Word builds it (directory entries first; if octet-stream cannot be reproduced synthetically, write a unit test of the rule); all existing tests for fakes must stay green. Do NOT add my CV file to the repository; for the manual check you may temporarily copy it from /Users/ktotutmac/Downloads/ into the container and delete it afterwards.
+>
+> 2) A drop zone instead of the native input: a hidden input type=file, an English "Choose files" button and the hint "or drop files here"; dragging works over the whole card with a highlight. Files that do not fit (extension, size) are shown in the list at once with an error, suitable ones are uploaded AUTOMATICALLY. Remove the Upload button. The server validates everything anyway, so dropping arbitrary files is safe.
+>
+> 3) Row of a successful upload: the file name becomes a download link (as on the Files page), no separate Download button. Deletion: a trash icon (Bootstrap Icons, bi-trash, loaded from a CDN with SRI that you compute yourself from the downloaded file) with title="Delete" and aria-label="Delete file"; for now deletion is immediate with a confirm(); after success the row turns grey with "Deleted" (the link and the icon disappear), errors are shown in the row. Align the file size to the top edge, the same way in all rows.
+>
+> 4) On the Files page replace the Delete button with the trash icon as well (the same one, with title and aria-label), behaviour unchanged for now.
+>
+> Check in the browser: choosing with the button and by dragging, a mixed set (PDF, DOCX, txt, png, a file over 10 MB), deleting from the row, uploading again after deleting, the Files page. Run all tests and show the full output. Update the README if the descriptions of validation or pages changed.
+>
+> Documentation: add an entry for this prompt to PROMPTS.md (problems found by me by hand while testing). Add an honest note to the header: between prompt 9 (13:15) and this prompt I was testing the interface by hand, discussing the fixes in a separate conversation, and was also away from the computer for about 30-40 minutes; this gap is not working time. Recalculate "Approximate active time" from the times in prompts-raw.md taking this into account, without embellishment.
+>
+> Work only on the main branch. Do not touch the backup-pre-redaction branch, do not switch to it and do not delete it.
+
+**Reasoning:**
+
+- The bug report gives the evidence already collected (what `file(1)`, `ZipArchive` and `finfo` each say, and the archive layout), so the fix targets the cause - `finfo` cannot recognise this layout - instead of widening a list of MIME types until the file passes.
+- "Decide by structure, use `finfo` only to reject the obvious" states the new rule precisely, and "all existing tests for fakes must stay green" stops the fix from becoming a loophole.
+- The fallback "if octet-stream cannot be reproduced synthetically, write a unit test" keeps the test honest: it has to cover the real failure, not a file that would have passed anyway.
+- The CV is personal data: it may be used for one manual check inside the container and must not reach the repository.
+- The UX items describe the expected behaviour exactly (texts, `title`/`aria-label`, what the row looks like after deletion), and the browser checklist lists the cases that broke or could break.
+- The documentation part keeps the time report honest: the long gap before this prompt is explained and excluded.
+
+**What happened:**
+
+- Reproduced in the container: `finfo` returned `application/octet-stream` for the CV, while `ZipArchive` opened it and both required entries were present. The archive starts with `_rels/`, `customXml/`, `docProps/`, and `[Content_Types].xml` and `word/document.xml` are near the end.
+- Small synthetic archives with directory entries first were still recognised as DOCX, so "directory entries first" alone is not the trigger. A synthetic archive with the same 28 entry names, order, sizes and compression methods as the real file, filled with dummy XML, reproduces `application/octet-stream` (8 KB). It became the test helper `Documents::wordSavedDocx()`. The feature test asserts this precondition first, so it fails loudly if `finfo` ever starts recognising the layout.
+- Before the fix the new test failed with 422, as did two new negative cases. One of them showed a second gap: a ZIP with `word/document.xml` but without `[Content_Types].xml` was accepted by the old rule.
+- Added negative cases: text, PNG, XLSX and random bytes renamed to `.docx`, and a ZIP without `[Content_Types].xml`.
+- After the fix the real CV was uploaded once via curl inside the container (201), deleted right away through the application, and the copy in the container's `/tmp` was removed.
+- The upload response now also returns `download_url` and `delete_url`, so the page does not build routes in JavaScript.
+- Browser check: the file chooser via the button, a mixed set on the hidden input, drag and drop with synthetic `DragEvent`s, the download link, cancel and confirm of deletion, a forced delete error shown in the row, re-upload after deletion, and the trash icon on `/files`. Details are in the README.
+- The browser check found one layout problem in my first version: the size column moved about 20 px in rows with long error messages, because the action column could shrink. Fixed with fixed widths and `flex-shrink-0`, then measured: the same right edge and top offset in all rows.
+- Tests: 42 passed (206 assertions), previously 36 (171).

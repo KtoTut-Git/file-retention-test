@@ -23,7 +23,7 @@ $(function () {
             return;
         }
 
-        $button.prop('disabled', true).text('Deleting...');
+        $button.prop('disabled', true);
 
         $.ajax({ url: $button.data('url'), method: 'DELETE', dataType: 'json' })
             .done(function (response) {
@@ -31,7 +31,7 @@ $(function () {
                     $row.fadeOut(200, function () { removeRow($row); });
                     showAlert(response.status === 'done' ? 'success' : 'warning', response.message);
                 } else {
-                    $button.prop('disabled', false).text('Delete');
+                    $button.prop('disabled', false);
                     showAlert('warning', response.message);
                 }
             })
@@ -40,7 +40,7 @@ $(function () {
                 if (removed) {
                     removeRow($row);
                 } else {
-                    $button.prop('disabled', false).text('Delete');
+                    $button.prop('disabled', false);
                 }
                 showAlert(removed ? 'info' : 'danger',
                     removed ? 'The file was already deleted.' : ((xhr.responseJSON && xhr.responseJSON.message) || 'Delete failed.'));

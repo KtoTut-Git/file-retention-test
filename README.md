@@ -4,7 +4,8 @@ A Laravel application for uploading PDF and DOCX files that are deleted automati
 Every deletion, manual or automatic, publishes a notification message to RabbitMQ; a consumer "sends" the
 email by logging it (no SMTP, as allowed by the task) to the address from `NOTIFY_EMAIL` in `.env`.
 
-Stack: Laravel 13 (PHP 8.4), MySQL 8.4, RabbitMQ 3.13 (php-amqplib), Bootstrap 5 + jQuery 4, Docker Compose.
+Stack: Laravel 13 (PHP 8.4), MySQL 8.4, RabbitMQ 3.13 (php-amqplib), Bootstrap 5 + Bootstrap Icons + jQuery 4,
+Docker Compose.
 
 The task statement is in [TASK.md](TASK.md). The AI prompts used to build this project and the reasoning behind
 them are in [docs/PROMPTS.md](docs/PROMPTS.md).
@@ -29,14 +30,15 @@ curl http://localhost:8000/health
 
 | URL | What |
 |-----|------|
-| http://localhost:8000/ | Upload page (asynchronous, several files at once, progress bar) |
-| http://localhost:8000/files | File list: download, manual delete |
+| http://localhost:8000/ | Upload page: "Choose files" button or drag and drop onto the card; valid files upload automatically, one after another, with a progress bar; each uploaded file gets a download link and a delete icon |
+| http://localhost:8000/files | File list: download link, manual delete (trash icon) |
 | http://localhost:15672/ | RabbitMQ management UI (guest / guest) |
 | http://localhost:8000/health | Health check (`SELECT 1` against MySQL) |
 
 How to see it working:
 
-1. Upload a PDF or DOCX on `/`, open `/files`, click **Delete**.
+1. Upload a PDF or DOCX on `/` (button or drag and drop), then delete it with the trash icon, either right in the
+   upload list or on `/files`.
 2. Watch the consumer: `docker compose logs -f consumer` shows nothing per message by design;
    the "email" is in the application log:
    ```bash
@@ -85,8 +87,15 @@ docker compose exec mysql mysql -uapp -psecret file_storage \
 
 - Accepted: `.pdf` and `.docx`, at most 10 MB (`max:10240`). The extension must match the **real** MIME type
   detected from the file content with `finfo`, not the browser-supplied type.
-- DOCX is a ZIP container and `finfo` often reports it as `application/zip`; for `.docx` the archive must also
-  contain `word/document.xml`.
+- PDF is checked by content: `finfo` must report `application/pdf`.
+- DOCX is decided by the archive structure: the file must open with `ZipArchive` and contain both
+  `[Content_Types].xml` and `word/document.xml`. `finfo` recognises DOCX only when the document parts come early in
+  the archive; files saved by Word often start with directory entries (`_rels/`, `customXml/`, ...), and then
+  `finfo` reports `application/zip` or even `application/octet-stream`. So for `.docx` the `finfo` result is only
+  used to reject content that is clearly something else (text, PDF, images, other OOXML such as `.xlsx`):
+  `application/zip`, `application/octet-stream` and the DOCX type pass to the structure check.
+- The browser checks extension and size only to show errors immediately (those files are listed with an error and
+  never sent); the server validates every file again, so dropping arbitrary files is safe.
 - Files are stored on the `local` disk as `storage/app/private/uploads/{uuid}`. The original name is kept only in
   the database and is served sanitized (ASCII, safe characters, extension from the record).
 - Validation errors happen before any service code runs, so rejected files create no rows and no retries.
@@ -158,8 +167,10 @@ docker compose exec app vendor/bin/phpunit --testdox
 - Files use `Storage::fake`, the publisher is replaced through the `NotificationPublisher` interface, time is
   controlled with `Carbon::setTestNow` / `travel` (backoff is simulated, not waited for).
 
-Coverage (36 tests, 171 assertions at the time of writing): uploads (PDF, DOCX, fake PDF, PDF renamed to
-.docx, ZIP without `word/document.xml`, wrong extension, > 10 MB, exactly 10 MB, no log rows for rejected files,
+Coverage (42 tests, 206 assertions at the time of writing): uploads (PDF, DOCX, a DOCX with the entry layout of a
+Word-saved file that `finfo` reports as `application/octet-stream`, fake PDF; text, PDF, PNG, XLSX and random
+bytes renamed to .docx; ZIP without `word/document.xml` or without `[Content_Types].xml`; wrong extension,
+> 10 MB, exactly 10 MB, no log rows for rejected files,
 disk write failure → `error` with details); manual and automatic deletion (file, DB row, message with correct
 `reason` and `message_id`, log `done`); publisher failure → `error`, `attempt`, `next_attempt_at`, retry → `done`;
 4 failed runs → stays `error` + error log; second `claimForRetry` returns false; `uniq_key` prevents a second
@@ -178,6 +189,18 @@ Verified:
   `.docx`, 11 MB PDF → 422 with a clear message; no rows in `file_operation_logs` for the rejected files.
 - Uploads in Chrome: several files at once, progress, per-file success/error messages; the 11 MB file is
   rejected client-side before sending.
+- A real DOCX saved by Word (about 50 KB, a personal file, not in the repository) was rejected by the first
+  version with `detected: application/octet-stream`; found by the author while testing the UI by hand. After the
+  fix it was uploaded via curl inside the container (201) and deleted right away.
+- Upload page after the redesign, in Chrome (chrome-devtools): one file via the "Choose files" button (real file
+  chooser); a mixed set (PDF, Word-layout DOCX, `.txt`, `.png`, 11 MB PDF) set on the hidden multiple input -
+  `.txt`, `.png` and 11 MB listed with errors at once, PDF and DOCX uploaded automatically; drag and drop with
+  synthetic `DragEvent`s (`dragenter` on an inner element highlights the whole card, leaving removes it; dropping
+  a PDF uploads it, dropping a text file named `.pdf` shows the server's 422 message); download link from the row
+  returns the file; delete from the row (cancel in `confirm` keeps it; after confirm the row turns grey with
+  "Deleted"); re-uploading the same file after deleting it; a delete error shown in the row (forced by pointing
+  one button at a URL that answers 405); delete with the trash icon on `/files`. Real OS drag and drop was not
+  automated.
 - Manual deletion via curl and in Chrome (row disappears, success alert, "No files yet." after the last one).
 - Deletion with RabbitMQ stopped: file deleted, response 202, operation `error`, `attempt = 1`,
   `next_attempt_at` = +10 s; after RabbitMQ was started the scheduler retried it and it became `done` on attempt 2.
@@ -223,18 +246,24 @@ override), the main stack was stopped, and the clone was started with `docker co
 
 Afterwards the temporary stack (with volumes) and the folder were removed.
 
+This clean run was done before the upload page redesign and the DOCX validation fix described above; it has not
+been repeated since.
+
 ## Known caveats
 
 - **`php artisan serve` needs `--no-reload` in Docker.** Without it, when `.env` exists, `serve` starts the PHP
   built-in server with only a short allow-list of environment variables, the child process re-reads `.env`, and the
   container's `DB_HOST=mysql` is lost (the app then connects to `127.0.0.1:3307`). The default `/up` endpoint did
   not notice this because it does not touch the database; that is why `/health` runs `SELECT 1`.
-- **DOCX MIME type in the database:** `finfo` reports DOCX as `application/zip`. After the structure is verified,
+- **DOCX MIME type in the database:** `finfo` often reports DOCX as `application/zip` or
+  `application/octet-stream`. After the structure is verified,
   the canonical `application/vnd.openxmlformats-officedocument.wordprocessingml.document` is stored, and used as
   `Content-Type` on download.
 - **File ownership on Linux:** the PHP containers run as root, and the project directory is bind-mounted, so files
   created by `composer install` (`vendor/`, `.env`, logs) may be owned by root on a Linux host (not checked:
   tested on macOS only; there, with Colima/virtiofs, they were owned by the macOS user).
+- **CDN assets:** Bootstrap, Bootstrap Icons and jQuery come from jsDelivr with SRI hashes on the CSS/JS files.
+  The icon font that the Bootstrap Icons CSS loads is not covered by SRI (browsers do not support it for fonts).
 - **`php artisan serve` is not a production setup** (no nginx/php-fpm, 4 workers via `PHP_CLI_SERVER_WORKERS`).
 - **RabbitMQ on Colima:** while preparing the environment, a direct `docker run` of the RabbitMQ image without
   `user: rabbitmq` failed in Colima with a permissions error on `.erlang.cookie`. The standard

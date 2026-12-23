@@ -44,6 +44,8 @@ class FileController extends Controller
                 'name' => $file->safeName(),
                 'size' => $file->size,
                 'expires_at' => $file->expires_at->toIso8601String(),
+                'download_url' => route('files.download', $file),
+                'delete_url' => route('files.destroy', $file),
             ],
         ], 201);
     }

@@ -36,8 +36,9 @@
                             <small class="text-secondary">({{ $file->expires_at->diffForHumans() }})</small>
                         </td>
                         <td class="text-end">
-                            <button type="button" class="btn btn-outline-danger btn-sm js-delete"
-                                    data-url="{{ route('files.destroy', $file) }}">Delete</button>
+                            <button type="button" class="btn btn-sm btn-link link-danger p-0 js-delete"
+                                    title="Delete" aria-label="Delete file"
+                                    data-url="{{ route('files.destroy', $file) }}"><i class="bi bi-trash" aria-hidden="true"></i></button>
                         </td>
                     </tr>
                 @empty
