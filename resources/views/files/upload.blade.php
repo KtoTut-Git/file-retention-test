@@ -9,6 +9,7 @@
         .drop-target { border: 2px dashed var(--bs-border-color); }
         .drop-zone.is-dragover .drop-target { border-color: var(--bs-primary); }
         .upload-row .min-w-0 { min-width: 0; }
+        .upload-row .wrap-anywhere { overflow-wrap: anywhere; }
         .upload-row .name, .upload-row .state-icon, .upload-row .size, .upload-row .actions { line-height: 1.5rem; }
         .upload-row .meta { width: 4.5rem; }
         .upload-row .status:empty { display: none; }

@@ -1,17 +1,18 @@
 # AI prompts used for this task
 
-- Only the **significant prompts** are listed here; in this project that turned out to be all of them: the raw log has 12 prompts, and there were no short confirmation-only prompts ("ok", "continue") to group - every approval was combined with instructions for the next step. The full, automatically timestamped log of every message is in [`docs/prompts-raw.md`](prompts-raw.md); the times below are taken from it.
+- Only the **significant prompts** are listed here; in this project that turned out to be all of them: the raw log has 13 prompts, and there were no short confirmation-only prompts ("ok", "continue") to group - every approval was combined with instructions for the next step. The full, automatically timestamped log of every message is in [`docs/prompts-raw.md`](prompts-raw.md); the times below are taken from it.
 - The development environment (PHP 8.4, Composer, Node 22, Docker via Colima, the prompt-logging hook) was prepared beforehand and is not part of the measured time.
 - Names of a previous project were redacted from `docs/prompts-raw.md` and from this file (shown as "[previous project]" or generalised); nothing else in the logs was changed.
 - Tool: Claude Code (model: Claude Opus 5.5).
 - Start: 2026-12-23 11:25 (Kyiv, first prompt)
-- End: 2026-12-23 16:14 (Kyiv, commit of step A3, prompt 12). Earlier parts ended at 13:21 (commit of step 7), 15:24 (step A) and 15:44 (step A2).
-- Working periods in this session: 11:25 - 13:21 (prompts 1-9), 15:15 - 15:24 (prompt 10), 15:37 - 15:44 (prompt 11) and 16:10 - 16:14 (prompt 12).
+- End: 2026-12-23 16:23 (Kyiv, commit of step A4, prompt 13). Earlier parts ended at 13:21 (commit of step 7), 15:24 (step A), 15:44 (step A2) and 16:14 (step A3).
+- Working periods in this session: 11:25 - 13:21 (prompts 1-9), 15:15 - 15:24 (prompt 10), 15:37 - 15:44 (prompt 11), 16:10 - 16:14 (prompt 12) and 16:18 - 16:23 (prompt 13).
 - Between 11:26 (plan delivered) and 12:14 (plan approved) no messages were sent in this session: I was reviewing the plan and discussing it in a separate Claude conversation (see below).
 - Between 13:21 and 15:15 (prompt 10) I tested the interface by hand on real files, discussed the fixes in a separate conversation, and was also away from the computer for about 30-40 minutes. This gap is not working time and is not counted. The two documentation commits at 13:53-13:54 (redaction of the previous project name, "How these prompts were produced") were also made in this gap, without prompts in the raw log.
 - Between 15:24 (commit of step A) and 15:37 (prompt 11) no messages were sent in this session; prompt 11 is based on my manual testing of the interface in that gap. This gap is not counted either.
 - Between 15:44 (commit of step A2) and 16:10 (prompt 12) no messages were sent in this session; prompt 12 is based on my manual testing in that gap. Not counted.
-- Approximate active time: about 1 h 28 min - 11:25-11:26, 12:14-13:21, 15:15-15:24, 15:37-15:44 and 16:10-16:14. Counting the 11:26-12:14 plan review as well, about 2 h 16 min. Both figures are taken from the timestamps in `prompts-raw.md` and the commit times; they do not include the time spent in the separate conversation or on manual testing.
+- Between 16:14 (commit of step A3) and 16:18 (prompt 13) no messages were sent in this session; prompt 13 is based on my manual testing (a screenshot at about 400 px). Not counted.
+- Approximate active time: about 1 h 33 min - 11:25-11:26, 12:14-13:21, 15:15-15:24, 15:37-15:44, 16:10-16:14, 16:18-16:23. Counting the 11:26-12:14 plan review as well, about 2 h 21 min. Both figures are taken from the timestamps in `prompts-raw.md` and the commit times; they do not include the time spent in the separate conversation or on manual testing.
 
 ## How these prompts were produced
 
@@ -440,3 +441,63 @@ The problems in this prompt were found by me while testing the interface by hand
   - the same moment on both pages (16:11:30 / 2026.12.24 16:11:30);
   - one-line dates on `/files`.
 - Files uploaded by hand during the manual testing were not touched; only my own test files were deleted.
+
+
+## 13. Step A4 - long file names on narrow screens, found by manual testing (16:18)
+
+The problem in this prompt was found by me while testing the interface by hand on a narrow screen (about 400 px); Claude Code did not find it.
+
+**Original (Ukrainian):**
+
+> Крок A4. Адаптивність довгих імен файлів на вузьких екранах (мій скриншот на ширині близько 400 px: ім'я на Files ламається посимвольно, таблиця виходить за екран). Закоміть окремим комітом, коли тести зелені. Не пуш і не створюй репозиторій. Працюй лише в гілці main. Гілку backup-pre-redaction не чіпай, не перемикайся на неї і не видаляй.
+>
+> 1) Сторінка Files: ім'я файлу показуй не більше ніж у два рядки (CSS line-clamp: 2, overflow hidden), переноси по словах (overflow-wrap: anywhere лише для слів, які не вміщаються, без word-break: break-all), повне ім'я в атрибуті title посилання. Колонці імені дай мінімальну ширину (приблизно 12 rem), щоб вона не стискалась до кількох символів.
+>
+> 2) Для екранів вужче 768 px (Bootstrap breakpoint md) приховай колонки Size і Uploaded (d-none d-md-table-cell) і покажи розмір дрібним сірим шрифтом під іменем разом із бейджем типу ("PDF · 335 KB"); на ширших екранах вигляд не змінюється. Колонки "Deleted automatically" і дії лишаються. Горизонтальної прокрутки сторінки на 375 px бути не повинно.
+>
+> 3) Сторінка Upload: ті самі правила для імені у списку (два рядки, переноси по словах, title з повним іменем), час справа не стискається і не налізає на ім'я.
+>
+> 4) Перевір у браузері на ширинах 375, 768 і 1280 px (resize_page) з файлами з дуже довгими іменами (60+ символів, з пробілами і без, кирилицею) і з коротким. Покажи скриншоти або опиши результат. Прожени всі тести й покажи повний вивід. Онови README (короткий опис адаптивності) і PROMPTS.md (знайдено мною вручну при тестуванні).
+
+**English translation (translation by Claude):**
+
+> Step A4. Responsiveness of long file names on narrow screens (my screenshot at a width of about 400 px: the name on Files breaks character by character, the table goes off screen). Commit as a separate commit once the tests are green. Do not push and do not create a repository. Work only on the main branch. Do not touch the backup-pre-redaction branch, do not switch to it and do not delete it.
+>
+> 1) Files page: show the file name in at most two lines (CSS line-clamp: 2, overflow hidden), wrap by words (overflow-wrap: anywhere only for words that do not fit, no word-break: break-all), the full name in the title attribute of the link. Give the name column a minimum width (about 12 rem) so that it does not shrink to a few characters.
+>
+> 2) For screens narrower than 768 px (Bootstrap breakpoint md) hide the Size and Uploaded columns (d-none d-md-table-cell) and show the size in small grey text under the name together with the type badge ("PDF · 335 KB"); on wider screens the look does not change. The "Deleted automatically" and actions columns stay. There must be no horizontal scrolling of the page at 375 px.
+>
+> 3) Upload page: the same rules for the name in the list (two lines, wrapping by words, title with the full name); the time on the right does not shrink and does not overlap the name.
+>
+> 4) Check in the browser at widths 375, 768 and 1280 px (resize_page) with files with very long names (60+ characters, with and without spaces, in Cyrillic) and with a short one. Show screenshots or describe the result. Run all tests and show the full output. Update the README (a short description of the responsive behaviour) and PROMPTS.md (found by me by hand while testing).
+
+**Reasoning:**
+
+- The prompt names the exact CSS (`line-clamp`, `overflow-wrap: anywhere`, no `break-all`) and the breakpoint, because the visible symptom (a name broken character by character) could be "fixed" in several wrong ways, for example by `break-all` or by letting the table scroll.
+- A minimum width for the name column addresses the cause: with `overflow-wrap: anywhere` the column's minimum content width drops to a single character, so the table squeezes it.
+- Hiding secondary columns below `md` and moving the size under the name keeps the information while freeing width; "no horizontal scrolling at 375 px" is a measurable acceptance criterion.
+- The test data (60+ characters, with and without spaces, Cyrillic, plus a short name) covers the cases that behave differently when wrapping.
+
+**What happened:**
+
+- A shared `.name-clamp` rule (two lines, `overflow-wrap: anywhere`) in the layout is used on both pages; the full name is in `title`.
+- Files page below `md`: Size and Uploaded are hidden, "PDF · 1 KB" is shown under the name.
+- `resize_page` could not make the window narrower than 500 px, so 375 and 768 px were checked with viewport emulation; 1280 px likewise.
+- Measuring showed that the requested combination did not fit 375 px as is: with a 12rem name column, a one-line date with seconds and the delete icon, the table was 554 px wide in a 349 px card. It scrolled inside the card, so the page itself did not scroll, but the dates and icons were cut off. Below `md` the following was therefore added:
+  - tighter cells;
+  - a slightly smaller date, with the relative hint on its own line;
+  - a name minimum width of 10rem instead of 12rem;
+  - the "Actions" header hidden visually (kept for screen readers).
+  The table then fit exactly (349 of 349 px).
+- At 768 px the full table was 787 px in a 694 px card. The relative hint now also goes under the date below `lg` (992 px); after that the table fits (694 of 694 px).
+- Found during the check and fixed:
+  - with the clamp, the type badge of long names fell into the clipped part, so it was moved next to the name block (flex);
+  - on the Upload page a long name without spaces moved to a separate line from its status icon, so the icon became a separate flex item;
+  - a deletion message with a long name without spaces widened the page at 375 px to 735 px, so alerts now wrap too.
+- Results at 375, 768 and 1280 px:
+  - no horizontal scrolling of the page or of the table;
+  - long names clamped to two lines, the short one on one line;
+  - the event time on the Upload page does not shrink or overlap;
+  - deletion works at 375 px.
+- Tests: 43 passed (216 assertions); the Files page test now also checks the `title`, the "PDF · 2 KB" line and the hidden column classes.
+- My test files with long names stay in the local database (they expire in 24 h). Files uploaded by hand were not touched.

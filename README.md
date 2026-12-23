@@ -102,6 +102,17 @@ docker compose exec mysql mysql -uapp -psecret file_storage \
 - Writing the file uses Laravel's `retry(3, ..., 200)`; a failure leaves the upload operation in `error`
   with the message in `details` (uploads are not retried by the scheduler: the temporary file is gone).
 
+### Narrow screens
+
+- File names on both pages take at most two lines (`line-clamp: 2`); long words wrap only where they do not fit
+  (`overflow-wrap: anywhere`, no `break-all`); the full name is in the `title` of the link.
+- `/files` below 768 px (Bootstrap `md`): the Size and Uploaded columns are hidden and the size is shown under the
+  name with the type ("PDF · 335 KB"); cells are tighter, the auto-delete date is slightly smaller and the relative
+  hint goes under it (also below 992 px). The name column keeps a minimum width of 12rem (10rem below 768 px, so
+  that the table fits 375 px). From 768 px up the columns are the same as before.
+- Upload page: the time column on the right has a fixed width and does not shrink; the status icon stays next to
+  the first line of the name.
+
 ### Operation log
 
 Two tables, modelled on an approach I used in a previous production project:
@@ -167,7 +178,7 @@ docker compose exec app vendor/bin/phpunit --testdox
 - Files use `Storage::fake`, the publisher is replaced through the `NotificationPublisher` interface, time is
   controlled with `Carbon::setTestNow` / `travel` (backoff is simulated, not waited for).
 
-Coverage (43 tests, 212 assertions at the time of writing): uploads (PDF, DOCX, a DOCX with the entry layout of a
+Coverage (43 tests, 216 assertions at the time of writing): uploads (PDF, DOCX, a DOCX with the entry layout of a
 Word-saved file that `finfo` reports as `application/octet-stream`, fake PDF; text, PDF, PNG, XLSX and random
 bytes renamed to .docx; ZIP without `word/document.xml` or without `[Content_Types].xml`; wrong extension,
 > 10 MB, exactly 10 MB, no log rows for rejected files,
@@ -213,6 +224,13 @@ Verified:
   check for uploaded files, red cross with only the reason for rejected ones (client-side and the server's 422),
   grey row with a dash icon and the deletion time for a deleted file, red exclamation icon with the reason for a
   forced delete error; the event time is right-aligned under the size in every row.
+- Narrow screens in Chrome (viewport emulation, because the window could not be resized below 500 px) at 375, 768
+  and 1280 px with a short name and names of 85+ characters (with and without spaces, Cyrillic): no horizontal
+  scrolling of the page or of the table at any of the three widths, names clamped to two lines with an ellipsis, the
+  full name in `title`, dates on one line, the type badge visible next to long names from 768 px up, "PDF · 1 KB"
+  under the name at 375 px, deletion at 375 px works. Found and fixed during this check: a deletion message with a
+  long name without spaces widened the page to 735 px (now wraps), and on the Upload page such a name moved to a
+  separate line from its status icon.
 - Messages on `/files` (checked before the date format changed from `YYYY-MM-DD` to `YYYY.MM.DD`; the message
   text itself uses only `HH:MM:SS`): three deletions in a row on `/files`: two success messages
   with file name and time, each removed about 5.6 s after it appeared (5 s + fade-out), and one forced error

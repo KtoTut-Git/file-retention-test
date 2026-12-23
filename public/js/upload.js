@@ -27,8 +27,9 @@ $(function () {
         const $row = $(
             '<li class="list-group-item upload-row">' +
                 '<div class="d-flex align-items-start gap-3">' +
-                    '<div class="flex-grow-1 min-w-0 text-break">' +
-                        '<i class="state-icon bi d-none me-1" role="img"></i><span class="name"></span>' +
+                    '<div class="flex-grow-1 min-w-0 wrap-anywhere">' +
+                        '<div class="d-flex"><i class="state-icon bi d-none me-1 flex-shrink-0" role="img"></i>' +
+                            '<div class="name-clamp min-w-0"><span class="name"></span></div></div>' +
                         '<div class="progress mt-2" role="progressbar" style="height: 6px"><div class="progress-bar" style="width: 0%"></div></div>' +
                         '<div class="small mt-1 status text-secondary">Waiting...</div>' +
                     '</div>' +
@@ -40,7 +41,7 @@ $(function () {
                 '</div>' +
             '</li>'
         );
-        $row.find('.name').text(file.name);
+        $row.find('.name').text(file.name).attr('title', file.name);
         $row.find('.size').text(formatSize(file.size));
         $results.prepend($row);
         return $row;
@@ -62,7 +63,7 @@ $(function () {
     /** Sets the state icon, the left-hand text and the time of the event under the file size. */
     function setState($row, state, cssClass, message, at) {
         const icon = STATES[state];
-        $row.find('.state-icon').attr({ class: 'state-icon bi me-1 ' + icon[0], title: icon[1], 'aria-label': icon[1] });
+        $row.find('.state-icon').attr({ class: 'state-icon bi me-1 flex-shrink-0 ' + icon[0], title: icon[1], 'aria-label': icon[1] });
         $row.find('.progress').remove();
         setStatus($row, cssClass, message);
         $row.find('.event-time').empty().append(AppTime.element(at, 'clock'));
@@ -73,8 +74,8 @@ $(function () {
     }
 
     function markUploaded($row, data) {
-        const $link = $('<a></a>').attr('href', data.download_url).text(data.name);
-        $row.find('.name').empty().append($link);
+        const $link = $('<a></a>').attr({ href: data.download_url, title: data.name }).text(data.name);
+        $row.find('.name').empty().attr('title', data.name).append($link);
         $row.find('.actions').append(
             $('<button type="button" class="btn btn-sm btn-link link-danger p-0 js-delete" title="Delete" aria-label="Delete file">' +
                 '<i class="bi bi-trash" aria-hidden="true"></i></button>').data({ url: data.delete_url, name: data.name })

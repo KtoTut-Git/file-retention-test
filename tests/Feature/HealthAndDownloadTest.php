@@ -83,7 +83,11 @@ class HealthAndDownloadTest extends TestCase
             ->assertOk()
             ->assertSee('listed.pdf')
             ->assertSee('2 KB')
-            ->assertSee(route('files.destroy', $file), false);
+            ->assertSee(route('files.destroy', $file), false)
+            ->assertSee('title="listed.pdf"', false)
+            ->assertSee('PDF &middot; 2 KB', false)
+            ->assertSee('<th class="text-end d-none d-md-table-cell">Size</th>', false)
+            ->assertSee('<th class="d-none d-md-table-cell">Uploaded</th>', false);
     }
 
     public function test_files_page_renders_machine_readable_utc_times_with_fallback_text(): void
