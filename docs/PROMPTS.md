@@ -85,3 +85,23 @@ Prompts were written in Ukrainian unless noted otherwise. Each entry has the ori
 - **Mandatory real run with RabbitMQ** because mocks prove only the code contract; the README must reflect what was actually observed.
 
 **Contribution:** turned the plan into a concrete specification for data model, retry semantics and tests.
+
+---
+
+## 3. Commit rules and scope of the first commit (12:19)
+
+**Original (Ukrainian):**
+
+> Так, коміть. Повідомлення коміту звичайне англійською, правило REL-XXXX з мого глобального CLAUDE.md стосується лише [previous project] і тут не діє. У коміт включи .claude/log_prompt.py і settings.json (автолог промптів), docs/prompts-raw.md не змінюй вручну. Далі крок 1 - Docker Compose.
+
+**English translation (translation by Claude):**
+
+> Yes, commit. The commit message is a normal English one; the REL-XXXX rule from my global CLAUDE.md applies only to [previous project] and does not apply here. Include .claude/log_prompt.py and settings.json (the prompt auto-logger) in the commit; do not edit docs/prompts-raw.md by hand. Next - step 1, Docker Compose.
+
+**Reasoning:**
+
+- My global assistant configuration contains rules for a previous job (Jira-style `REL-XXXX` commit messages). Stating explicitly that it does not apply here prevents a context leak into this repository.
+- Committing the logging hook makes the prompt log verifiable: a reviewer can see how `docs/prompts-raw.md` was produced.
+- "Do not edit prompts-raw.md by hand" keeps the raw log an untouched source; curation happens only in this file.
+
+**Contribution:** clean first commit with the logging mechanism included; permission to proceed to Docker.

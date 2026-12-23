@@ -42,3 +42,7 @@ First show me a short plan and wait for my OK. Then work in small steps.
 ## 2026-12-23 12:19:41
 
 Так, коміть. Повідомлення коміту звичайне англійською, правило REL-XXXX з мого глобального CLAUDE.md стосується лише [previous project] і тут не діє. У коміт включи .claude/log_prompt.py і settings.json (автолог промптів), docs/prompts-raw.md не змінюй вручну. Далі крок 1 - Docker Compose.
+
+## 2026-12-23 12:26:36
+
+Так, коміть крок 1 і переходь до кроку 2. Перед комітом перевір git status: .env, vendor і storage не мають потрапляти в коміт. У README обов'язково напиши три речі: (1) протестовано в Colima з override user: rabbitmq, а стандартний compose без override у цьому середовищі не запускався; (2) на Linux файли після composer install можуть належати root; (3) php artisan serve без nginx - це не продакшн-налаштування. Продовжуй.
