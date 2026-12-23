@@ -200,3 +200,36 @@ Prompts were written in Ukrainian unless noted otherwise. Each entry has the ori
 - Tests against MySQL (not the default in-memory SQLite) because the claim logic relies on MySQL row-count semantics and the unique key behaviour of the real database.
 
 **Contribution:** race-free retries; real observation of a retry (operation 9: failed with RabbitMQ down, retried by the scheduler, done on attempt 2) and of poison messages dead-lettered with `x-death reason: rejected`.
+
+---
+
+## 8. Test suite specification (13:03)
+
+**Original (Ukrainian):**
+
+> Так, коміть крок 5 і переходь до кроку 6 (тести).
+> Запуск: у контейнері app проти БД file_storage_testing (MySQL). Додай init-скрипт MySQL для нового тому (CREATE DATABASE + GRANT для користувача app), для існуючого тому створи базу вручну. Storage::fake для файлів, publisher мокай через інтерфейс, час - через Carbon::setTestNow / travel, щоб тести не залежали від годинника.
+> Обов'язково покрий: завантаження (успіх PDF і DOCX; підроблений pdf; docx-zip без word/document.xml; неправильне розширення; більше 10 МБ - і що відхилені файли НЕ створюють рядків у журналі; збій запису на диск лишає error із details); ручне й автоматичне видалення (файл, рядок БД і повідомлення з правильним reason і message_id; запис журналу done); збій publisher -> error, attempt, next_attempt_at, повтор -> done; вичерпання 4 виконань -> лишається error + error-лог; другий claimForRetry для тієї самої операції повертає false; дубль uniq_key не створює другу операцію; завислий in_process підхоплюється; обробник консюмера (валідне, дубль, биття JSON, без message_id); /health 200 і 503; скачування і 404.
+> Покажи мені повний вивід PHPUnit (кількість тестів і assertions), нічого не скорочуй. Не підганяй тест під код: якщо тест виявив помилку в коді, виправ код і опиши це.
+
+**English translation (translation by Claude):**
+
+> Yes, commit step 5 and move on to step 6 (tests).
+> Running: in the app container against the file_storage_testing database (MySQL). Add a MySQL init script for a new volume (CREATE DATABASE + GRANT for the app user); for the existing volume create the database manually. Storage::fake for files, mock the publisher through the interface, time via Carbon::setTestNow / travel so the tests do not depend on the clock.
+> Must cover: upload (success for PDF and DOCX; a fake pdf; a docx-zip without word/document.xml; wrong extension; larger than 10 MB - and that rejected files do NOT create rows in the log; a disk write failure leaves error with details); manual and automatic deletion (file, DB row and message with the correct reason and message_id; log record done); publisher failure -> error, attempt, next_attempt_at, retry -> done; exhaustion of 4 runs -> stays error + error log; a second claimForRetry for the same operation returns false; a duplicate uniq_key does not create a second operation; a stuck in_process is picked up; the consumer handler (valid, duplicate, broken JSON, no message_id); /health 200 and 503; download and 404.
+> Show me the full PHPUnit output (number of tests and assertions), do not shorten anything. Do not fit the test to the code: if a test reveals a bug in the code, fix the code and describe it.
+
+**Reasoning:**
+
+- The test list is an explicit checklist derived from the requirements and from every failure mode designed in steps 2-5, so coverage is decided by me, not by what is easy to test.
+- Fake storage, a publisher fake behind the interface and frozen time make the retry/backoff tests deterministic (10/60/300 s are simulated, not waited for).
+- "Full output, nothing shortened" and "do not fit the test to the code" guard against the typical AI failure of reporting success or weakening assertions until they pass.
+
+**What happened (reported, not hidden):**
+
+1. **Tests first ran against the application database.** `<env force="true">` in `phpunit.xml` sets `$_ENV`/`putenv`, but docker-compose puts `DB_DATABASE=file_storage` into `$_SERVER`, which Laravel reads first. `RefreshDatabase` therefore re-created the tables of `file_storage` and the manual test data from steps 3-5 was lost (only local test data). Found by checking which schema the tests had actually created. Fixed with `<server>` entries and a guard in `tests/TestCase.php` that refuses to refresh a database whose name does not end with `_testing`. The guard was verified by running the old configuration: the test fails with "Refusing to refresh non-test database 'file_storage'" and the application tables stay untouched.
+2. The first guard version did not work twice over: `: void` clashed with the trait signature (fatal error), and an inherited method is overridden by the trait method used in the test class. It was moved to `setUpTraits()`.
+3. **A test passing by accident.** Mutation check: removing the status condition from `claimForRetry()` did not fail the "second claim returns false" test, because MySQL reports *changed* rows and with a frozen clock the second identical UPDATE changed nothing. The test now advances the clock by 1 s between claims; the same mutation then fails it. Two other mutations (retry limit `<` instead of `<=`, disabled DOCX zip check) were caught by the existing tests.
+4. No bug in the application code was found by the tests.
+
+**Contribution:** 36 tests, 171 assertions, all passing against MySQL `file_storage_testing`; a safeguard against wiping a non-test database.
