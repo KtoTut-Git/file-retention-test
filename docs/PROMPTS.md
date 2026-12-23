@@ -1,0 +1,87 @@
+# AI prompts used for this task
+
+- Only the **significant prompts** are listed here. The full, automatically timestamped log of every message is in [`docs/prompts-raw.md`](prompts-raw.md).
+- The **initial prompt and the environment setup** (PHP 8.4, Composer, Node 22, Colima/Docker, the prompt-logging hook) were prepared in a separate session with Claude; that session is not part of this log.
+- Tool: Claude Code (model: Claude Opus 5.5).
+- Start: 2026-12-23 11:25 (Kyiv)
+- End: _TBD_
+- Approximate active time: _TBD_
+
+Prompts were written in Ukrainian unless noted otherwise. Each entry has the original wording, an English translation (marked "translation by Claude") and the reasoning.
+
+---
+
+## 1. Initial prompt - task, stack, environment, design, rules (11:25)
+
+**Original (written in English, so no translation):**
+
+> Read TASK.md and build the test task in this folder.
+>
+> Context: this is a hiring test task, due 23.12.2026 23:27 Kyiv time. The company asked me to deliver the AI prompts I used and explain the reasoning behind them (how the prompts were structured, why specific instructions were chosen, how they contributed to the result).
+>
+> Stack: Laravel (latest) on PHP 8.4, MySQL 8, RabbitMQ (php-amqplib), Bootstrap + jQuery, Docker Compose.
+>
+> Environment (already prepared in a separate session with Claude): PHP 8.4, Composer, Node 22, git. Docker runs via Colima (if `docker ps` fails, run `colima start`). Local MySQL occupies host port 3306, so the compose MySQL must use another host port (3307). Quirk: in this Colima VM the RabbitMQ image only starts with `user: rabbitmq`; put that in a git-ignored docker-compose.override.yml for local testing, and keep the committed docker-compose.yml standard and portable. composer create-project needs an empty folder: scaffold in a temp dir and move files, keeping TASK.md and .claude/.
+>
+> Design: one service handles both manual and automatic deletion and publishes a persistent message to a durable RabbitMQ queue; a scheduled artisan command purges files older than 24h every minute; a small consumer command logs "email would be sent" to the address from .env. Validate PDF/DOCX by real MIME type, max 10 MB. Add PHPUnit feature tests.
+>
+> Rules: do not push to GitHub or create repositories without my explicit confirmation. Never invent facts. In README state honestly what was tested and how.
+>
+> Prompt documentation: my messages are logged automatically (with timestamps) to docs/prompts-raw.md. I write in Ukrainian. Maintain docs/PROMPTS.md: [...] start time, end time and approximate active time (no embellishment).
+>
+> First show me a short plan and wait for my OK. Then work in small steps.
+
+**Reasoning:**
+
+- **Structured in labelled blocks** (Context / Stack / Environment / Design / Rules / Documentation) so every constraint is explicit and nothing has to be guessed.
+- **Environment quirks stated up front** (port 3307, Colima + `user: rabbitmq`, empty folder for `create-project`): these were found while preparing the machine; stating them saves the agent from rediscovering them by trial and error, and the split "override file is git-ignored, committed compose stays standard" keeps local hacks out of the deliverable.
+- **Design decided by me, not delegated**: a single deletion service for both manual and automatic paths directly covers the requirement "notification on both manual and automatic deletion" and avoids two diverging code paths.
+- **Honesty rules** ("never invent facts", "state honestly what was tested") because the reviewer will read the README and the prompt log; unverified claims would be worse than admitted gaps.
+- **"Plan first, then small steps"** keeps me in control of the architecture before any code is written.
+
+**Contribution:** produced the initial 8-step plan that the next prompt refined.
+
+---
+
+## 2. Plan approval with additions (12:14)
+
+**Original (Ukrainian):**
+
+> Затверджую план із доповненнями (це повний список, він замінює попередні уточнення):
+>
+> 1) Файли: приймай PDF і DOCX за розширенням і реальним MIME (DOCX часто application/zip, для нього перевір word/document.xml в архіві). Зберігай під UUID, оригінальну назву тільки в БД, віддавай санітизованою.
+> 2) Docker: спільний storage для app/scheduler/consumer, healthcheck для MySQL і RabbitMQ з depends_on service_healthy, entrypoint (composer install, key:generate, migrate), .env.example з NOTIFY_EMAIL, rabbitmq:3.13-management. Закомічений compose стандартний, user: rabbitmq лише в git-ignored docker-compose.override.yml.
+> 3) Журнал операцій (за аналогією з моїм проєктом [previous project]): таблиця-довідник operation_statuses (id, code: in_process, done, error) і file_operation_logs (batch_id, file_uuid, original_name, size, action upload|delete як PHP enum, reason manual|expired, status_id FK, attempt, next_attempt_at, details text, uniq_key UNIQUE = md5(action:file_uuid), timestamps). Запис створюється ДО виконання (in_process), після - done або error з details. Це заодно простий outbox для повідомлень.
+> 4) Ретраї без sleep у циклі: для запису файлу на диск використай helper retry(3, ..., 200). Для видалення і публікації в RabbitMQ: attempt+1 і next_attempt_at з backoff 10 с, 60 с, 300 с, максимум 3 спроби, потім лишається error з усіма помилками в details. Видалення ідемпотентне: якщо файла вже нема, це успіх, тоді лише повторюється публікація. Завислі in_process старше 10 хвилин вважай завислими і підхоплюй.
+> 5) Команда files:process (schedule щохвилини, withoutOverlapping): створює операції для прострочених файлів, повторює error за правилами вище, підхоплює завислі. Ручне видалення з UI виконується синхронно через той самий FileDeletionService; якщо падає, повториться планувальником.
+> 6) Повідомлення RabbitMQ: durable черга, persistent, message_id = id операції, дані файлу і NOTIFY_EMAIL з .env. Консюмер: ack після обробки, при помилці nack без requeue в dead-letter чергу. Консюмер ідемпотентний.
+> 7) Тести: успішне завантаження, неправильний тип, перевищення розміру, ручне й автоматичне видалення (статуси в журналі, publisher замокано через інтерфейс), збій publisher: error, attempt=1, next_attempt_at, наступний запуск done; після 3 спроб лишається error; uniq_key не дає дубль; завислий in_process підхоплюється.
+> 8) Обов'язково зроби реальний прогін з RabbitMQ у Docker (upload -> delete -> повідомлення в черзі) і опиши результат у README чесно, включно з тим, що не перевірялось. Журнал операцій опціонально можна показати простою таблицею тільки для читання, якщо лишиться час.
+> Починай з кроку 0 і зупиняйся після кожного кроку з коротким звітом.
+
+**English translation (translation by Claude):**
+
+> I approve the plan with additions (this is the complete list, it replaces earlier clarifications):
+>
+> 1) Files: accept PDF and DOCX by extension and real MIME (DOCX is often detected as application/zip; for it, check for word/document.xml inside the archive). Store under a UUID, keep the original name only in the DB, serve it sanitized.
+> 2) Docker: shared storage for app/scheduler/consumer, healthchecks for MySQL and RabbitMQ with depends_on service_healthy, an entrypoint (composer install, key:generate, migrate), .env.example with NOTIFY_EMAIL, rabbitmq:3.13-management. The committed compose stays standard; user: rabbitmq only in the git-ignored docker-compose.override.yml.
+> 3) Operation log (modelled on my [previous project] project): a lookup table operation_statuses (id, code: in_process, done, error) and file_operation_logs (batch_id, file_uuid, original_name, size, action upload|delete as a PHP enum, reason manual|expired, status_id FK, attempt, next_attempt_at, details text, uniq_key UNIQUE = md5(action:file_uuid), timestamps). The record is created BEFORE execution (in_process), afterwards set to done or error with details. This also serves as a simple outbox for messages.
+> 4) Retries without sleep in a loop: for writing the file to disk use the helper retry(3, ..., 200). For deletion and RabbitMQ publishing: attempt+1 and next_attempt_at with backoff 10 s, 60 s, 300 s, at most 3 attempts, after that it stays error with all errors in details. Deletion is idempotent: if the file is already gone, that is a success, and then only publishing is retried. in_process records older than 10 minutes are considered stuck and get picked up.
+> 5) Command files:process (scheduled every minute, withoutOverlapping): creates operations for expired files, retries error records by the rules above, picks up stuck ones. Manual deletion from the UI runs synchronously through the same FileDeletionService; if it fails, the scheduler retries it.
+> 6) RabbitMQ message: durable queue, persistent, message_id = operation id, file data and NOTIFY_EMAIL from .env. Consumer: ack after processing, on error nack without requeue into a dead-letter queue. The consumer is idempotent.
+> 7) Tests: successful upload, wrong type, size exceeded, manual and automatic deletion (statuses in the log, publisher mocked via an interface), publisher failure: error, attempt=1, next_attempt_at, next run done; after 3 attempts it stays error; uniq_key prevents a duplicate; a stuck in_process record is picked up.
+> 8) You must do a real run with RabbitMQ in Docker (upload -> delete -> message in the queue) and describe the result in the README honestly, including what was not checked. The operation log may optionally be shown as a simple read-only table if time permits.
+> Start with step 0 and stop after each step with a short report.
+
+**Reasoning:**
+
+- **"This is the complete list, it replaces earlier clarifications"** - removes ambiguity about which version of a requirement wins.
+- **Real MIME + DOCX zip check**: `fileinfo` frequently reports DOCX as `application/zip`; trusting the extension alone would let any file in, trusting MIME alone would reject valid DOCX. Checking `word/document.xml` is a cheap, concrete rule.
+- **UUID storage, original name only in DB**: prevents path traversal and name collisions on disk.
+- **Docker details** (shared volume, healthchecks, entrypoint): without a shared volume the scheduler/consumer containers could not see uploaded files; healthchecks prevent the app starting before MySQL/RabbitMQ are ready.
+- **Operation log modelled on a pattern from my previous production project**: writing the record *before* the action (in_process) and then done/error gives an audit trail and turns the table into an outbox - if RabbitMQ is down, the fact that a notification is owed is not lost.
+- **Precise retry rules** (no `sleep` in loops, fixed backoff 10/60/300 s, max 3, stuck after 10 min, idempotent delete): vague "add retries" usually produces blocking loops; exact numbers make the behaviour testable.
+- **Test list spelled out** so tests cover the failure paths, not only the happy path.
+- **Mandatory real run with RabbitMQ** because mocks prove only the code contract; the README must reflect what was actually observed.
+
+**Contribution:** turned the plan into a concrete specification for data model, retry semantics and tests.

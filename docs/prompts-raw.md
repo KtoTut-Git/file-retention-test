@@ -1,0 +1,44 @@
+
+## 2026-12-23 11:25:45
+
+
+
+<pasted_content id="2797">
+Read TASK.md and build the test task in this folder.
+
+Context: this is a hiring test task, due 23.12.2026 23:27 Kyiv time. The company asked me to deliver the AI prompts I used and explain the reasoning behind them (how the prompts were structured, why specific instructions were chosen, how they contributed to the result).
+
+Stack: Laravel (latest) on PHP 8.4, MySQL 8, RabbitMQ (php-amqplib), Bootstrap + jQuery, Docker Compose.
+
+Environment (already prepared in a separate session with Claude): PHP 8.4, Composer, Node 22, git. Docker runs via Colima (if `docker ps` fails, run `colima start`). Local MySQL occupies host port 3306, so the compose MySQL must use another host port (3307). Quirk: in this Colima VM the RabbitMQ image only starts with `user: rabbitmq`; put that in a git-ignored docker-compose.override.yml for local testing, and keep the committed docker-compose.yml standard and portable. composer create-project needs an empty folder: scaffold in a temp dir and move files, keeping TASK.md and .claude/.
+
+Design: one service handles both manual and automatic deletion and publishes a persistent message to a durable RabbitMQ queue; a scheduled artisan command purges files older than 24h every minute; a small consumer command logs "email would be sent" to the address from .env. Validate PDF/DOCX by real MIME type, max 10 MB. Add PHPUnit feature tests.
+
+Rules: do not push to GitHub or create repositories without my explicit confirmation. Never invent facts. In README state honestly what was tested and how.
+
+Prompt documentation: my messages are logged automatically (with timestamps) to docs/prompts-raw.md. I write in Ukrainian. Maintain docs/PROMPTS.md: for each significant prompt keep my original wording, add an English translation marked "translation by Claude", then the reasoning (why it was worded that way, what it contributed). Header of PROMPTS.md must say: significant prompts selected, full log in docs/prompts-raw.md; the initial prompt and environment setup were prepared in a separate session with Claude; start time, end time and approximate active time (no embellishment).
+
+First show me a short plan and wait for my OK. Then work in small steps.
+</pasted_content id="2797">
+
+## 2026-12-23 12:14:17
+
+
+
+<pasted_content id="2797">
+Затверджую план із доповненнями (це повний список, він замінює попередні уточнення):
+
+1) Файли: приймай PDF і DOCX за розширенням і реальним MIME (DOCX часто application/zip, для нього перевір word/document.xml в архіві). Зберігай під UUID, оригінальну назву тільки в БД, віддавай санітизованою.
+2) Docker: спільний storage для app/scheduler/consumer, healthcheck для MySQL і RabbitMQ з depends_on service_healthy, entrypoint (composer install, key:generate, migrate), .env.example з NOTIFY_EMAIL, rabbitmq:3.13-management. Закомічений compose стандартний, user: rabbitmq лише в git-ignored docker-compose.override.yml.
+3) Журнал операцій (за аналогією з моїм проєктом [previous project]): таблиця-довідник operation_statuses (id, code: in_process, done, error) і file_operation_logs (batch_id, file_uuid, original_name, size, action upload|delete як PHP enum, reason manual|expired, status_id FK, attempt, next_attempt_at, details text, uniq_key UNIQUE = md5(action:file_uuid), timestamps). Запис створюється ДО виконання (in_process), після - done або error з details. Це заодно простий outbox для повідомлень.
+4) Ретраї без sleep у циклі: для запису файлу на диск використай helper retry(3, ..., 200). Для видалення і публікації в RabbitMQ: attempt+1 і next_attempt_at з backoff 10 с, 60 с, 300 с, максимум 3 спроби, потім лишається error з усіма помилками в details. Видалення ідемпотентне: якщо файла вже нема, це успіх, тоді лише повторюється публікація. Завислі in_process старше 10 хвилин вважай завислими і підхоплюй.
+5) Команда files:process (schedule щохвилини, withoutOverlapping): створює операції для прострочених файлів, повторює error за правилами вище, підхоплює завислі. Ручне видалення з UI виконується синхронно через той самий FileDeletionService; якщо падає, повториться планувальником.
+6) Повідомлення RabbitMQ: durable черга, persistent, message_id = id операції, дані файлу і NOTIFY_EMAIL з .env. Консюмер: ack після обробки, при помилці nack без requeue в dead-letter чергу. Консюмер ідемпотентний.
+7) Тести: успішне завантаження, неправильний тип, перевищення розміру, ручне й автоматичне видалення (статуси в журналі, publisher замокано через інтерфейс), збій publisher: error, attempt=1, next_attempt_at, наступний запуск done; після 3 спроб лишається error; uniq_key не дає дубль; завислий in_process підхоплюється.
+8) Обов'язково зроби реальний прогін з RabbitMQ у Docker (upload -> delete -> повідомлення в черзі) і опиши результат у README чесно, включно з тим, що не перевірялось. Журнал операцій опціонально можна показати простою таблицею тільки для читання, якщо лишиться час.
+Починай з кроку 0 і зупиняйся після кожного кроку з коротким звітом.
+</pasted_content id="2797">
+
+## 2026-12-23 12:19:41
+
+Так, коміть. Повідомлення коміту звичайне англійською, правило REL-XXXX з мого глобального CLAUDE.md стосується лише [previous project] і тут не діє. У коміт включи .claude/log_prompt.py і settings.json (автолог промптів), docs/prompts-raw.md не змінюй вручну. Далі крок 1 - Docker Compose.
