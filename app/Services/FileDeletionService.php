@@ -25,8 +25,8 @@ class FileDeletionService
     }
 
     /**
-     * Registers the delete operation (one per file thanks to uniq_key) and runs it unless it is already
-     * finished or currently being processed by another worker.
+     * Registers the delete operation (one per file thanks to uniq_key) and runs it only if this call created it.
+     * An existing operation is left to files:process, which claims retries atomically and respects the backoff.
      */
     public function delete(StoredFile $file, DeletionReason $reason, ?string $batchId = null): FileOperationLog
     {
@@ -44,11 +44,7 @@ class FileDeletionService
             ],
         );
 
-        $isBusy = ! $log->wasRecentlyCreated
-            && $log->status_id === OperationStatus::InProcess
-            && $log->updated_at->gt(now()->subMinutes(FileOperationLog::STUCK_AFTER_MINUTES));
-
-        if ($log->status_id === OperationStatus::Done || $isBusy) {
+        if (! $log->wasRecentlyCreated) {
             return $log;
         }
 
@@ -68,6 +64,9 @@ class FileDeletionService
         } catch (Throwable $e) {
             $log->markFailed($e->getMessage());
             Log::error('file.delete.error', ['log_id' => $log->id, 'attempt' => $log->attempt, 'error' => $e->getMessage(), 'next_attempt_at' => $log->next_attempt_at?->toDateTimeString()]);
+            if ($log->next_attempt_at === null) {
+                Log::error('file.delete.retries_exhausted', ['log_id' => $log->id, 'uuid' => $log->file_uuid, 'attempts' => $log->attempt]);
+            }
 
             return $log;
         }

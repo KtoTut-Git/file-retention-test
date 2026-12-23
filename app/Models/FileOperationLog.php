@@ -62,6 +62,40 @@ class FileOperationLog extends Model
         $this->save();
     }
 
+    /**
+     * Atomically moves a due failed operation back to in_process. Only the worker whose UPDATE changed
+     * exactly one row may run it, so parallel schedulers or a manual click never execute it twice.
+     */
+    public function claimForRetry(): bool
+    {
+        $claimed = static::whereKey($this->id)
+            ->where('status_id', OperationStatus::Error)
+            ->where('attempt', '<=', self::MAX_RETRIES)
+            ->where('next_attempt_at', '<=', now())
+            ->update(['status_id' => OperationStatus::InProcess, 'updated_at' => now()]) === 1;
+
+        if ($claimed) {
+            $this->refresh();
+        }
+
+        return $claimed;
+    }
+
+    /** Same idea for in_process rows left behind by a crashed worker (not touched for STUCK_AFTER_MINUTES). */
+    public function claimStuck(): bool
+    {
+        $claimed = static::whereKey($this->id)
+            ->where('status_id', OperationStatus::InProcess)
+            ->where('updated_at', '<=', now()->subMinutes(self::STUCK_AFTER_MINUTES))
+            ->update(['updated_at' => now()]) === 1;
+
+        if ($claimed) {
+            $this->refresh();
+        }
+
+        return $claimed;
+    }
+
     public static function uniqKey(FileAction $action, string $fileUuid): string
     {
         return md5($action->value.':'.$fileUuid);

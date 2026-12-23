@@ -173,3 +173,30 @@ Prompts were written in Ukrainian unless noted otherwise. Each entry has the ori
 - The disk-failure test covers the one failure path of the upload that can only be simulated, not triggered by a user.
 
 **Contribution:** the health check now catches DB outages (verified: 503 with MySQL stopped); two more failure-path tests added to the step-6 list.
+
+---
+
+## 7. Atomic retry claim, consumer ack/nack and dead-letter proof (12:53)
+
+**Original (Ukrainian):**
+
+> Так, коміть крок 4 і переходь до кроку 5 (files:process, консюмер, dead-letter).
+> files:process: захоплюй операцію для повтору атомарним UPDATE (status error -> in_process з умовами next_attempt_at<=now і attempt<=MAX_RETRIES) і виконуй лише якщо змінився 1 рядок; підхоплюй завислі in_process старше 10 хвилин; додай withoutOverlapping. Після вичерпання повторів операція лишається error, пиши це в лог рівня error.
+> Консюмер: ack після обробки, при винятку nack без requeue. Покажи, що биття повідомлення потрапляє в чергу .dead.
+> Для кроку 6 заздалегідь: тести запускай у контейнері проти окремої БД file_storage_testing (MySQL), опиши запуск у README.
+
+**English translation (translation by Claude):**
+
+> Yes, commit step 4 and move on to step 5 (files:process, consumer, dead-letter).
+> files:process: claim an operation for retry with an atomic UPDATE (status error -> in_process with the conditions next_attempt_at<=now and attempt<=MAX_RETRIES) and run it only if exactly 1 row changed; pick up stuck in_process rows older than 10 minutes; add withoutOverlapping. After retries are exhausted the operation stays error; write that to the log at error level.
+> Consumer: ack after processing, on an exception nack without requeue. Show that a poison message ends up in the .dead queue.
+> Ahead of step 6: run the tests in the container against a separate database file_storage_testing (MySQL), describe how to run them in the README.
+
+**Reasoning:**
+
+- The claim is specified as a concrete SQL pattern ("UPDATE ... WHERE <conditions>, proceed only if 1 row changed"), the standard optimistic way to make sure two workers never execute the same operation. `withoutOverlapping` protects against the same race at the scheduler level; the atomic UPDATE protects against it everywhere else (e.g. a manual click while the scheduler runs).
+- "Exhausted retries -> error-level log" makes a permanent failure visible to monitoring instead of silently staying in a table.
+- "nack without requeue" + "show the poison message in .dead" asks for evidence, not just code: a requeued poison message would loop forever, and only a real broker proves the dead-letter wiring.
+- Tests against MySQL (not the default in-memory SQLite) because the claim logic relies on MySQL row-count semantics and the unique key behaviour of the real database.
+
+**Contribution:** race-free retries; real observation of a retry (operation 9: failed with RabbitMQ down, retried by the scheduler, done on attempt 2) and of poison messages dead-lettered with `x-death reason: rejected`.
