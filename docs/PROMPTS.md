@@ -105,3 +105,22 @@ Prompts were written in Ukrainian unless noted otherwise. Each entry has the ori
 - "Do not edit prompts-raw.md by hand" keeps the raw log an untouched source; curation happens only in this file.
 
 **Contribution:** clean first commit with the logging mechanism included; permission to proceed to Docker.
+
+---
+
+## 4. Pre-commit check and mandatory README caveats (12:26)
+
+**Original (Ukrainian):**
+
+> Так, коміть крок 1 і переходь до кроку 2. Перед комітом перевір git status: .env, vendor і storage не мають потрапляти в коміт. У README обов'язково напиши три речі: (1) протестовано в Colima з override user: rabbitmq, а стандартний compose без override у цьому середовищі не запускався; (2) на Linux файли після composer install можуть належати root; (3) php artisan serve без nginx - це не продакшн-налаштування. Продовжуй.
+
+**English translation (translation by Claude):**
+
+> Yes, commit step 1 and move on to step 2. Before committing check git status: .env, vendor and storage must not get into the commit. In the README be sure to write three things: (1) tested in Colima with the override user: rabbitmq, and the standard compose without the override did not start in this environment; (2) on Linux, files after composer install may be owned by root; (3) php artisan serve without nginx is not a production setup. Continue.
+
+**Reasoning:**
+
+- An explicit pre-commit check for `.env`, `vendor`, `storage` guards against the most common leaks in a Laravel repository (secrets, dependencies, uploaded files).
+- The three README caveats document known limitations of the Docker setup up front, so a reviewer on another OS is not surprised (root-owned files from a container running as root; a dev server instead of nginx/php-fpm).
+
+**What happened:** before writing caveat (1) Claude checked it, because it had not been verified in this session: RabbitMQ was started from the committed `docker-compose.yml` alone (separate compose project, no override). It **started and became healthy**, so caveat (1) as worded did not match what was observed in this session. Claude reported this instead of writing it into the README; the final README wording is decided in a later prompt.

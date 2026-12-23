@@ -46,3 +46,14 @@ First show me a short plan and wait for my OK. Then work in small steps.
 ## 2026-12-23 12:26:36
 
 Так, коміть крок 1 і переходь до кроку 2. Перед комітом перевір git status: .env, vendor і storage не мають потрапляти в коміт. У README обов'язково напиши три речі: (1) протестовано в Colima з override user: rabbitmq, а стандартний compose без override у цьому середовищі не запускався; (2) на Linux файли після composer install можуть належати root; (3) php artisan serve без nginx - це не продакшн-налаштування. Продовжуй.
+
+## 2026-12-23 12:33:33
+
+
+
+<pasted_content id="2797">
+Так, коміть крок 2 і переходь до кроку 3 (завантаження).
+Ретраї: перший запуск плюс 3 повтори з паузами 10, 60, 300 секунд (до 4 виконань). Перейменуй константу на MAX_RETRIES=3 і приведи тести й README у відповідність.
+README щодо RabbitMQ напиши чесно: прямий docker run без user: rabbitmq у Colima падав з помилкою прав на .erlang.cookie, а стандартний compose без override стартує нормально; причину не з'ясовано. Фінальний e2e-прогін зроби БЕЗ override (як це робитиме рецензент). Якщо все працює, видали docker-compose.override.yml і запис у .gitignore, а застереження прибери з README.
+Продовжуй.
+</pasted_content id="2797">
