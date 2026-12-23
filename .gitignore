@@ -26,5 +26,3 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 
-# Local-only Docker tweaks (e.g. Colima RabbitMQ user)
-docker-compose.override.yml

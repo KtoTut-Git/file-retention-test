@@ -1,11 +1,11 @@
 # AI prompts used for this task
 
-- Only the **significant prompts** are listed here. The full, automatically timestamped log of every message is in [`docs/prompts-raw.md`](prompts-raw.md).
+- Only the **significant prompts** are listed here; in this project that turned out to be all of them: the raw log has 9 prompts, and there were no short confirmation-only prompts ("ok", "continue") to group - every approval was combined with instructions for the next step. The full, automatically timestamped log of every message is in [`docs/prompts-raw.md`](prompts-raw.md); the times below are taken from it.
 - The **initial prompt and the environment setup** (PHP 8.4, Composer, Node 22, Colima/Docker, the prompt-logging hook) were prepared in a separate session with Claude; that session is not part of this log.
 - Tool: Claude Code (model: Claude Opus 5.5).
-- Start: 2026-12-23 11:25 (Kyiv)
-- End: _TBD_
-- Approximate active time: _TBD_
+- Start: 2026-12-23 11:25 (Kyiv, first prompt)
+- End: 2026-12-23 13:21 (Kyiv, final commit)
+- Approximate active time: about 1 h 56 min wall-clock between the first prompt and the final commit. Between 11:26 (plan delivered) and 12:14 (plan approved) there were no messages in this session; the log does not show what that interval was spent on, so it is not counted as measured activity. Continuous implementation: 12:14 - 13:21 (about 1 h 07 min).
 
 Prompts were written in Ukrainian unless noted otherwise. Each entry has the original wording, an English translation (marked "translation by Claude") and the reasoning.
 
@@ -233,3 +233,36 @@ Prompts were written in Ukrainian unless noted otherwise. Each entry has the ori
 4. No bug in the application code was found by the tests.
 
 **Contribution:** 36 tests, 171 assertions, all passing against MySQL `file_storage_testing`; a safeguard against wiping a non-test database.
+
+---
+
+## 9. README, reviewer-style clean run, cleanup, final commit (13:15)
+
+**Original (Ukrainian):**
+
+> Так, коміть крок 6 і переходи до кроку 7. Зроби в такому порядку:
+> 1) README.md англійською: що це; швидкий старт (docker compose up --build, адреси, як перевірити); архітектура (одна служба видалення, журнал операцій і статуси, ретраї з backoff 10/60/300 с, до 4 виконань, планувальник, консюмер, dead-letter, ідемпотентність, at-least-once); як запускати тести (у контейнері проти file_storage_testing); що перевірялось і як, що ні; відомі нюанси (artisan serve без --no-reload, канонічний MIME для DOCX, права файлів на Linux, artisan serve без nginx - не продакшн, RabbitMQ: прямий docker run падав на .erlang.cookie в Colima, стандартний compose стартує, причину не з'ясовано); обмеження (немає авторизації, немає реальної відправки пошти, нова AMQP-сесія на кожну публікацію).
+> 2) Чистий прогін як рецензент: git clone репозиторію в окрему тимчасову папку, docker compose -p fresh up --build (спершу зупини основний стек, щоб не конфліктували порти), перевір: сторінка завантаження, завантаження PDF і DOCX, список, ручне видалення, повідомлення в черзі, лог консюмера, автовидалення прострочених через планувальник. Опиши результат у README чесно, потім прибери тимчасовий стек і папку.
+> 3) Якщо все працює без override - видали docker-compose.override.yml і запис у .gitignore, прибери відповідне застереження.
+> 4) PROMPTS.md: шапка (початок, кінець, приблизний активний час за prompts-raw.md без прикрас), звір часи, згрупуй дрібні "ok" одним рядком, згадай, що перший промпт і середовище підготовлені окремою сесією з Claude.
+> 5) Фінальний коміт. НЕ створюй репозиторій на GitHub і не пуш - я роблю це сам.
+> Покажи мені підсумок: git log, git status, дерево файлів без vendor, результат чистого прогону.
+
+**English translation (translation by Claude):**
+
+> Yes, commit step 6 and move on to step 7. Do it in this order:
+> 1) README.md in English: what it is; quick start (docker compose up --build, URLs, how to check); architecture (one deletion service, operation log and statuses, retries with backoff 10/60/300 s, up to 4 runs, scheduler, consumer, dead-letter, idempotency, at-least-once); how to run the tests (in the container against file_storage_testing); what was verified and how, what was not; known caveats (artisan serve without --no-reload, canonical MIME for DOCX, file permissions on Linux, artisan serve without nginx is not production, RabbitMQ: a direct docker run failed on .erlang.cookie in Colima, the standard compose starts, cause not determined); limitations (no authentication, no real email sending, a new AMQP session per publish).
+> 2) A clean run as a reviewer: git clone the repository into a separate temporary folder, docker compose -p fresh up --build (stop the main stack first so the ports do not conflict), check: upload page, uploading PDF and DOCX, the list, manual deletion, the message in the queue, the consumer log, automatic deletion of expired files by the scheduler. Describe the result in the README honestly, then remove the temporary stack and folder.
+> 3) If everything works without the override - delete docker-compose.override.yml and its .gitignore entry, remove the corresponding caveat.
+> 4) PROMPTS.md: header (start, end, approximate active time from prompts-raw.md, no embellishment), reconcile times, group the small "ok"s into one line, mention that the first prompt and the environment were prepared in a separate session with Claude.
+> 5) Final commit. Do NOT create a GitHub repository and do not push - I do that myself.
+> Show me a summary: git log, git status, the file tree without vendor, the result of the clean run.
+
+**Reasoning:**
+
+- A numbered order (document → verify like the reviewer → remove the workaround only if verified → finalize the log → commit) makes each step depend on evidence from the previous one.
+- The README outline is dictated so that the reviewer finds the same things in the same places: how to run, how it works, how it was tested, what is known to be imperfect.
+- The clean run from `git clone` with a separate compose project name tests what the reviewer will actually get: only committed files, fresh volumes, no local override, no leftover `.env` or `vendor/`.
+- "Do not push" keeps publishing under my control.
+
+**What happened:** the clean clone (commit `ba76563`, no override) started healthy in 38 s (with Docker layer cache), bootstrapped itself (composer, key, 7 migrations, testing DB via init script), and passed the full manual checklist and the 36 tests; details are in the README. The override file was then deleted, and the main stack also started without it. No short "ok"-only prompts existed to group (see header).
