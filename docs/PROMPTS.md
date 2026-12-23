@@ -1,11 +1,20 @@
 # AI prompts used for this task
 
 - Only the **significant prompts** are listed here; in this project that turned out to be all of them: the raw log has 9 prompts, and there were no short confirmation-only prompts ("ok", "continue") to group - every approval was combined with instructions for the next step. The full, automatically timestamped log of every message is in [`docs/prompts-raw.md`](prompts-raw.md); the times below are taken from it.
-- The **initial prompt and the environment setup** (PHP 8.4, Composer, Node 22, Colima/Docker, the prompt-logging hook) were prepared in a separate session with Claude; that session is not part of this log.
+- The development environment (PHP 8.4, Composer, Node 22, Docker via Colima, the prompt-logging hook) was prepared beforehand and is not part of the measured time.
+- Names of a previous project were redacted from `docs/prompts-raw.md` and from this file (shown as "[previous project]" or generalised); nothing else in the logs was changed.
 - Tool: Claude Code (model: Claude Opus 5.5).
 - Start: 2026-12-23 11:25 (Kyiv, first prompt)
 - End: 2026-12-23 13:21 (Kyiv, final commit)
-- Approximate active time: about 1 h 56 min wall-clock between the first prompt and the final commit. Between 11:26 (plan delivered) and 12:14 (plan approved) there were no messages in this session; the log does not show what that interval was spent on, so it is not counted as measured activity. Continuous implementation: 12:14 - 13:21 (about 1 h 07 min).
+- Approximate active time: about 1 h 56 min wall-clock between the first prompt and the final commit (before the final documentation edits). Between 11:26 (plan delivered) and 12:14 (plan approved) no messages were sent in this session: I was reviewing the plan and discussing it in a separate Claude conversation (see below). Continuous implementation: 12:14 - 13:21 (about 1 h 07 min).
+
+## How these prompts were produced
+
+- The code was written by Claude Code in this repository's session, driven by the prompts below.
+- Before each step I discussed the plan and the results in a separate Claude conversation. That assistant helped me phrase the prompts and suggested several technical solutions. I decided what went into each prompt, reviewed the drafts and Claude Code's reports, and sent the prompts myself.
+- **Decisions that came from me:** the operation log with a separate statuses lookup table (modelled on log tables from my earlier production work: attempt counter, details, unique key); retries for both upload and deletion, with validation errors excluded from retries; recording in the log whether a deletion was manual or automatic; running the whole stack in Docker; keeping a timestamped log of my prompts, including the times.
+- **Suggestions from the assistant that I accepted after discussion:** DOCX validation by archive structure, storing files under UUID names, the `/health` endpoint that checks the database, atomic claiming of retries, the dead-letter queue and idempotent consumer, backoff of 10/60/300 s (first run + 3 retries), and running the tests against a separate MySQL database.
+- The "Reasoning" sections below were drafted by the Claude Code session from the prompts; I reviewed them.
 
 Prompts were written in Ukrainian unless noted otherwise. Each entry has the original wording, an English translation (marked "translation by Claude") and the reasoning.
 
@@ -51,7 +60,7 @@ Prompts were written in Ukrainian unless noted otherwise. Each entry has the ori
 >
 > 1) Файли: приймай PDF і DOCX за розширенням і реальним MIME (DOCX часто application/zip, для нього перевір word/document.xml в архіві). Зберігай під UUID, оригінальну назву тільки в БД, віддавай санітизованою.
 > 2) Docker: спільний storage для app/scheduler/consumer, healthcheck для MySQL і RabbitMQ з depends_on service_healthy, entrypoint (composer install, key:generate, migrate), .env.example з NOTIFY_EMAIL, rabbitmq:3.13-management. Закомічений compose стандартний, user: rabbitmq лише в git-ignored docker-compose.override.yml.
-> 3) Журнал операцій (за аналогією з моїм проєктом [previous project]): таблиця-довідник operation_statuses (id, code: in_process, done, error) і file_operation_logs (batch_id, file_uuid, original_name, size, action upload|delete як PHP enum, reason manual|expired, status_id FK, attempt, next_attempt_at, details text, uniq_key UNIQUE = md5(action:file_uuid), timestamps). Запис створюється ДО виконання (in_process), після - done або error з details. Це заодно простий outbox для повідомлень.
+> 3) Журнал операцій (за аналогією з моїм попереднім проєктом): таблиця-довідник operation_statuses (id, code: in_process, done, error) і file_operation_logs (batch_id, file_uuid, original_name, size, action upload|delete як PHP enum, reason manual|expired, status_id FK, attempt, next_attempt_at, details text, uniq_key UNIQUE = md5(action:file_uuid), timestamps). Запис створюється ДО виконання (in_process), після - done або error з details. Це заодно простий outbox для повідомлень.
 > 4) Ретраї без sleep у циклі: для запису файлу на диск використай helper retry(3, ..., 200). Для видалення і публікації в RabbitMQ: attempt+1 і next_attempt_at з backoff 10 с, 60 с, 300 с, максимум 3 спроби, потім лишається error з усіма помилками в details. Видалення ідемпотентне: якщо файла вже нема, це успіх, тоді лише повторюється публікація. Завислі in_process старше 10 хвилин вважай завислими і підхоплюй.
 > 5) Команда files:process (schedule щохвилини, withoutOverlapping): створює операції для прострочених файлів, повторює error за правилами вище, підхоплює завислі. Ручне видалення з UI виконується синхронно через той самий FileDeletionService; якщо падає, повториться планувальником.
 > 6) Повідомлення RabbitMQ: durable черга, persistent, message_id = id операції, дані файлу і NOTIFY_EMAIL з .env. Консюмер: ack після обробки, при помилці nack без requeue в dead-letter чергу. Консюмер ідемпотентний.
@@ -65,7 +74,7 @@ Prompts were written in Ukrainian unless noted otherwise. Each entry has the ori
 >
 > 1) Files: accept PDF and DOCX by extension and real MIME (DOCX is often detected as application/zip; for it, check for word/document.xml inside the archive). Store under a UUID, keep the original name only in the DB, serve it sanitized.
 > 2) Docker: shared storage for app/scheduler/consumer, healthchecks for MySQL and RabbitMQ with depends_on service_healthy, an entrypoint (composer install, key:generate, migrate), .env.example with NOTIFY_EMAIL, rabbitmq:3.13-management. The committed compose stays standard; user: rabbitmq only in the git-ignored docker-compose.override.yml.
-> 3) Operation log (modelled on my [previous project] project): a lookup table operation_statuses (id, code: in_process, done, error) and file_operation_logs (batch_id, file_uuid, original_name, size, action upload|delete as a PHP enum, reason manual|expired, status_id FK, attempt, next_attempt_at, details text, uniq_key UNIQUE = md5(action:file_uuid), timestamps). The record is created BEFORE execution (in_process), afterwards set to done or error with details. This also serves as a simple outbox for messages.
+> 3) Operation log (modelled on my previous project): a lookup table operation_statuses (id, code: in_process, done, error) and file_operation_logs (batch_id, file_uuid, original_name, size, action upload|delete as a PHP enum, reason manual|expired, status_id FK, attempt, next_attempt_at, details text, uniq_key UNIQUE = md5(action:file_uuid), timestamps). The record is created BEFORE execution (in_process), afterwards set to done or error with details. This also serves as a simple outbox for messages.
 > 4) Retries without sleep in a loop: for writing the file to disk use the helper retry(3, ..., 200). For deletion and RabbitMQ publishing: attempt+1 and next_attempt_at with backoff 10 s, 60 s, 300 s, at most 3 attempts, after that it stays error with all errors in details. Deletion is idempotent: if the file is already gone, that is a success, and then only publishing is retried. in_process records older than 10 minutes are considered stuck and get picked up.
 > 5) Command files:process (scheduled every minute, withoutOverlapping): creates operations for expired files, retries error records by the rules above, picks up stuck ones. Manual deletion from the UI runs synchronously through the same FileDeletionService; if it fails, the scheduler retries it.
 > 6) RabbitMQ message: durable queue, persistent, message_id = operation id, file data and NOTIFY_EMAIL from .env. Consumer: ack after processing, on error nack without requeue into a dead-letter queue. The consumer is idempotent.
@@ -92,11 +101,11 @@ Prompts were written in Ukrainian unless noted otherwise. Each entry has the ori
 
 **Original (Ukrainian):**
 
-> Так, коміть. Повідомлення коміту звичайне англійською, правило REL-XXXX з мого глобального CLAUDE.md стосується лише [previous project] і тут не діє. У коміт включи .claude/log_prompt.py і settings.json (автолог промптів), docs/prompts-raw.md не змінюй вручну. Далі крок 1 - Docker Compose.
+> Так, коміть. Повідомлення коміту звичайне англійською, правило REL-XXXX з мого глобального CLAUDE.md стосується лише іншого мого проєкту і тут не діє. У коміт включи .claude/log_prompt.py і settings.json (автолог промптів), docs/prompts-raw.md не змінюй вручну. Далі крок 1 - Docker Compose.
 
 **English translation (translation by Claude):**
 
-> Yes, commit. The commit message is a normal English one; the REL-XXXX rule from my global CLAUDE.md applies only to [previous project] and does not apply here. Include .claude/log_prompt.py and settings.json (the prompt auto-logger) in the commit; do not edit docs/prompts-raw.md by hand. Next - step 1, Docker Compose.
+> Yes, commit. The commit message is a normal English one; the REL-XXXX rule from my global CLAUDE.md applies only to another project of mine and does not apply here. Include .claude/log_prompt.py and settings.json (the prompt auto-logger) in the commit; do not edit docs/prompts-raw.md by hand. Next - step 1, Docker Compose.
 
 **Reasoning:**
 
