@@ -124,3 +124,29 @@ Prompts were written in Ukrainian unless noted otherwise. Each entry has the ori
 - The three README caveats document known limitations of the Docker setup up front, so a reviewer on another OS is not surprised (root-owned files from a container running as root; a dev server instead of nginx/php-fpm).
 
 **What happened:** before writing caveat (1) Claude checked it, because it had not been verified in this session: RabbitMQ was started from the committed `docker-compose.yml` alone (separate compose project, no override). It **started and became healthy**, so caveat (1) as worded did not match what was observed in this session. Claude reported this instead of writing it into the README; the final README wording is decided in a later prompt.
+
+---
+
+## 5. Retry semantics, honest RabbitMQ note, reviewer-like e2e run (12:33)
+
+**Original (Ukrainian):**
+
+> Так, коміть крок 2 і переходь до кроку 3 (завантаження).
+> Ретраї: перший запуск плюс 3 повтори з паузами 10, 60, 300 секунд (до 4 виконань). Перейменуй константу на MAX_RETRIES=3 і приведи тести й README у відповідність.
+> README щодо RabbitMQ напиши чесно: прямий docker run без user: rabbitmq у Colima падав з помилкою прав на .erlang.cookie, а стандартний compose без override стартує нормально; причину не з'ясовано. Фінальний e2e-прогін зроби БЕЗ override (як це робитиме рецензент). Якщо все працює, видали docker-compose.override.yml і запис у .gitignore, а застереження прибери з README.
+> Продовжуй.
+
+**English translation (translation by Claude):**
+
+> Yes, commit step 2 and move on to step 3 (upload).
+> Retries: the first run plus 3 retries with pauses of 10, 60, 300 seconds (up to 4 runs). Rename the constant to MAX_RETRIES=3 and bring the tests and README in line.
+> Write the README part about RabbitMQ honestly: a direct docker run without user: rabbitmq in Colima failed with a permissions error on .erlang.cookie, while the standard compose without the override starts normally; the cause has not been determined. Do the final e2e run WITHOUT the override (the way the reviewer will). If everything works, delete docker-compose.override.yml and its .gitignore entry, and remove the caveat from the README.
+> Continue.
+
+**Reasoning:**
+
+- Claude had flagged that "max 3 attempts" and "backoff 10/60/300 s" were inconsistent (the 300 s pause would never be used). The answer resolves it explicitly and renames the constant so the name itself says what it counts (`MAX_RETRIES`, not attempts).
+- The RabbitMQ wording corrects my earlier instruction with the facts as they are known: what failed (direct `docker run`, `.erlang.cookie` permissions), what works (compose without override), and that the cause is unknown - instead of a claim that the evidence did not support.
+- "Final e2e run without the override, the way the reviewer will" makes the acceptance test match the reviewer's environment, and removes the local workaround if it turns out to be unnecessary.
+
+**Contribution:** consistent retry rules (`attempt <= MAX_RETRIES` → retry); the local workaround becomes temporary and is verified for removal at the end.

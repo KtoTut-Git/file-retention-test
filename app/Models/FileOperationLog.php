@@ -33,6 +33,35 @@ class FileOperationLog extends Model
         ];
     }
 
+    /** Marks the beginning of a run: written BEFORE the actual work, so a crash leaves an in_process trace. */
+    public function startAttempt(): void
+    {
+        $this->status_id = OperationStatus::InProcess;
+        $this->attempt++;
+        $this->next_attempt_at = null;
+        $this->save();
+    }
+
+    public function markDone(): void
+    {
+        $this->status_id = OperationStatus::Done;
+        $this->next_attempt_at = null;
+        $this->save();
+    }
+
+    /** Keeps every error in details; schedules the next run only while retries are left. */
+    public function markFailed(string $error, bool $retryable = true): void
+    {
+        $line = sprintf('[%s] attempt %d: %s', now()->toDateTimeString(), $this->attempt, $error);
+
+        $this->status_id = OperationStatus::Error;
+        $this->details = ltrim(($this->details ?? '')."\n".$line);
+        $this->next_attempt_at = $retryable && $this->attempt <= self::MAX_RETRIES
+            ? now()->addSeconds(self::BACKOFF_SECONDS[$this->attempt - 1])
+            : null;
+        $this->save();
+    }
+
     public static function uniqKey(FileAction $action, string $fileUuid): string
     {
         return md5($action->value.':'.$fileUuid);

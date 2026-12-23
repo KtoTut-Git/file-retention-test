@@ -57,3 +57,8 @@ First show me a short plan and wait for my OK. Then work in small steps.
 README щодо RabbitMQ напиши чесно: прямий docker run без user: rabbitmq у Colima падав з помилкою прав на .erlang.cookie, а стандартний compose без override стартує нормально; причину не з'ясовано. Фінальний e2e-прогін зроби БЕЗ override (як це робитиме рецензент). Якщо все працює, видали docker-compose.override.yml і запис у .gitignore, а застереження прибери з README.
 Продовжуй.
 </pasted_content id="2797">
+
+## 2026-12-23 12:44:23
+
+Так, коміть крок 3 і переходь до кроку 4 (сторінка зі списком файлів і ручне видалення через AJAX DELETE). Додай також маленький маршрут /health з перевіркою БД (SELECT 1) і використай його в healthcheck для app. У README окремо зафіксуй: artisan serve без --no-reload губить змінні compose, а DOCX у БД зберігається з канонічним MIME. Часи в PROMPTS.md наприкінці звір із prompts-raw.md.
+Також підтверди, що помилки валідації (розширення, MIME, розмір) не створюють рядків у file_operation_logs і не запускають ретраї: перевір це на відхилених файлах із кроку 3 і додай тест на це в крок 6. Окремо тест: збій запису на диск лишає рядок error із details.
