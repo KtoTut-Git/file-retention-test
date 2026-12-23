@@ -1,5 +1,5 @@
-// Shared time formatting for all pages: "YYYY-MM-DD HH:MM:SS" in the browser's time zone,
-// with the same moment in UTC in the title attribute.
+// Shared time formatting for all pages: "YYYY.MM.DD HH:MM:SS" in the browser's time zone,
+// with the same moment in UTC, in the same format, in the title attribute.
 (function (global) {
     function pad(n) {
         return String(n).padStart(2, '0');
@@ -11,8 +11,8 @@
 
     function datePart(d, utc) {
         return utc
-            ? d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate())
-            : d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+            ? d.getUTCFullYear() + '.' + pad(d.getUTCMonth() + 1) + '.' + pad(d.getUTCDate())
+            : d.getFullYear() + '.' + pad(d.getMonth() + 1) + '.' + pad(d.getDate());
     }
 
     function timePart(d, utc) {
@@ -22,7 +22,7 @@
     }
 
     const AppTime = {
-        /** "YYYY-MM-DD HH:MM:SS", browser time zone */
+        /** "YYYY.MM.DD HH:MM:SS", browser time zone */
         local: function (value) {
             const d = toDate(value);
             return datePart(d, false) + ' ' + timePart(d, false);
@@ -33,13 +33,13 @@
             return timePart(toDate(value), false);
         },
 
-        /** "YYYY-MM-DD HH:MM:SS UTC" */
+        /** "YYYY.MM.DD HH:MM:SS UTC" */
         utc: function (value) {
             const d = toDate(value);
             return datePart(d, true) + ' ' + timePart(d, true) + ' UTC';
         },
 
-        /** Human distance to a future moment, e.g. "in 23 h 59 min"; computed in the browser so it never goes stale. */
+        /** Distance to a future moment without seconds: "in 23 h 52 min", "in 5 min", "in less than a minute". */
         relative: function (value, now) {
             const minutes = Math.floor((toDate(value).getTime() - (now ? toDate(now) : new Date()).getTime()) / 60000);
             if (minutes < 0) {
@@ -60,6 +60,7 @@
         element: function (value, format) {
             const d = toDate(value);
             const el = document.createElement('time');
+            el.className = 'text-nowrap';
             el.dateTime = d.toISOString();
             el.title = AppTime.utc(d);
             el.textContent = format === 'clock' ? AppTime.clock(d) : AppTime.local(d);

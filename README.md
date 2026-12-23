@@ -30,7 +30,7 @@ curl http://localhost:8000/health
 
 | URL | What |
 |-----|------|
-| http://localhost:8000/ | Upload page: "Choose files" button or drag and drop onto the card; valid files upload automatically, one after another, with a progress bar; each uploaded file gets a download link and a delete icon; row statuses carry times ("Uploaded at ...", "Rejected at ...", "Deleted at ...") |
+| http://localhost:8000/ | Upload page: "Choose files" button or drag and drop onto the card; valid files upload automatically, one after another, with a progress bar; each uploaded file gets a download link and a delete icon. Each row has a status icon (uploaded / rejected / deleted / delete failed), the outcome on the left ("Will be deleted at ..." or the reason) and the time of the event under the size |
 | http://localhost:8000/files | File list: download link, upload and auto-delete times, manual delete (trash icon); result messages name the file and the time, success messages fade out after 5 s, errors stay until closed |
 | http://localhost:15672/ | RabbitMQ management UI (guest / guest) |
 | http://localhost:8000/health | Health check (`SELECT 1` against MySQL) |
@@ -202,18 +202,23 @@ Verified:
   synthetic `DragEvent`s (`dragenter` on an inner element highlights the whole card, leaving removes it; dropping
   a PDF uploads it, dropping a text file named `.pdf` shows the server's 422 message); download link from the row
   returns the file; delete from the row (cancel in `confirm` keeps it; after confirm the row turns grey with
-  "Deleted"); re-uploading the same file after deleting it; a delete error shown in the row (forced by pointing
+  a deletion mark); re-uploading the same file after deleting it; a delete error shown in the row (forced by pointing
   one button at a URL that answers 405); delete with the trash icon on `/files`. Real OS drag and drop was not
   automated.
-- Times in Chrome (time zone Europe/Kyiv): the same upload shows the same moment on both pages
-  (`Uploaded at 15:40:11. Will be deleted at 2026-12-24 15:40:11.` on `/`, `2026-12-23 15:40:11` and
-  `2026-12-24 15:40:11` on `/files`), with the UTC value in the `title`; the relative hint updated itself from
-  "in 23 h 41 min" to "in 23 h 40 min" without a reload. Three deletions in a row on `/files`: two success messages
+- Times in Chrome (time zone Europe/Kyiv), checked again after the last layout change: the same upload shows the
+  same moment on both pages (`16:11:30` under the size and `Will be deleted at 2026.12.24 16:11:30` on `/`,
+  `2026.12.23 16:11:30` and `2026.12.24 16:11:30` on `/files`), with `2026.12.23 14:11:30 UTC` style values in the
+  `title`; dates on `/files` stay on one line (`white-space: nowrap`); the relative hint changed from
+  "in 23 h 59 min" to "in 23 h 58 min" on the open tab without a reload. Upload page rows with a mixed set: green
+  check for uploaded files, red cross with only the reason for rejected ones (client-side and the server's 422),
+  grey row with a dash icon and the deletion time for a deleted file, red exclamation icon with the reason for a
+  forced delete error; the event time is right-aligned under the size in every row.
+- Messages on `/files` (checked before the date format changed from `YYYY-MM-DD` to `YYYY.MM.DD`; the message
+  text itself uses only `HH:MM:SS`): three deletions in a row on `/files`: two success messages
   with file name and time, each removed about 5.6 s after it appeared (5 s + fade-out), and one forced error
   (405) that stayed until closed. With RabbitMQ stopped, the warning "report.pdf deleted at 15:41:53. The
   notification will be retried automatically." appeared and faded out; after RabbitMQ was started the scheduler
-  finished the operation on attempt 2. Upload page statuses: "Uploaded at", "Rejected at" (client-side and
-  server-side rejections), "Deleted at", "Delete failed at".
+  finished the operation on attempt 2.
 - Manual deletion via curl and in Chrome (row disappears, success alert, "No files yet." after the last one).
 - Deletion with RabbitMQ stopped: file deleted, response 202, operation `error`, `attempt = 1`,
   `next_attempt_at` = +10 s; after RabbitMQ was started the scheduler retried it and it became `done` on attempt 2.
@@ -289,6 +294,6 @@ been repeated since.
 - A new AMQP connection is opened for every publish (simple and robust for this volume; a long-lived
   connection or a pool would be better under load).
 - Uploaded files live in a Docker volume (`uploads`), not on the host.
-- Times in the UI are shown in the browser's time zone (format `YYYY-MM-DD HH:MM:SS`, UTC in the tooltip); without
+- Times in the UI are shown in the browser's time zone (format `YYYY.MM.DD HH:MM:SS`, the same moment in UTC in the tooltip); without
   JavaScript the file list shows UTC. Server-side times (database, logs, JSON) are UTC.
 - Tests write their log lines (with the `testing.` prefix) into the same `storage/logs/laravel.log`.

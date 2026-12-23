@@ -13,15 +13,29 @@ $(function () {
         return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.ceil(bytes / 1024) + ' KB';
     }
 
+    // State icon before the file name: [classes, title / aria-label]
+    const STATES = {
+        uploaded: ['bi-check-circle text-success', 'Uploaded'],
+        rejected: ['bi-x-circle text-danger', 'Rejected'],
+        uploadFailed: ['bi-x-circle text-danger', 'Upload failed'],
+        deleted: ['bi-dash-circle text-secondary', 'Deleted'],
+        deleteFailed: ['bi-exclamation-circle text-danger', 'Delete failed'],
+        deletePending: ['bi-exclamation-circle text-warning', 'Deletion in progress']
+    };
+
     function addRow(file) {
         const $row = $(
             '<li class="list-group-item upload-row">' +
                 '<div class="d-flex align-items-start gap-3">' +
-                    '<div class="flex-grow-1 min-w-0 text-break"><span class="name"></span>' +
+                    '<div class="flex-grow-1 min-w-0 text-break">' +
+                        '<i class="state-icon bi d-none me-1" role="img"></i><span class="name"></span>' +
                         '<div class="progress mt-2" role="progressbar" style="height: 6px"><div class="progress-bar" style="width: 0%"></div></div>' +
                         '<div class="small mt-1 status text-secondary">Waiting...</div>' +
                     '</div>' +
-                    '<small class="size text-secondary text-nowrap text-end flex-shrink-0"></small>' +
+                    '<div class="meta text-end flex-shrink-0">' +
+                        '<small class="size d-block text-secondary text-nowrap"></small>' +
+                        '<small class="event-time d-block text-secondary text-nowrap"></small>' +
+                    '</div>' +
                     '<div class="actions text-end flex-shrink-0"></div>' +
                 '</div>' +
             '</li>'
@@ -45,13 +59,17 @@ $(function () {
             }));
     }
 
-    function finish($row, ok, message) {
+    /** Sets the state icon, the left-hand text and the time of the event under the file size. */
+    function setState($row, state, cssClass, message, at) {
+        const icon = STATES[state];
+        $row.find('.state-icon').attr({ class: 'state-icon bi me-1 ' + icon[0], title: icon[1], 'aria-label': icon[1] });
         $row.find('.progress').remove();
-        setStatus($row, ok ? 'text-success' : 'text-danger', message);
+        setStatus($row, cssClass, message);
+        $row.find('.event-time').empty().append(AppTime.element(at, 'clock'));
     }
 
     function reject($row, reason) {
-        finish($row, false, ['Rejected at ', AppTime.element(new Date(), 'clock'), ': ' + withPeriod(reason)]);
+        setState($row, 'rejected', 'text-danger', withPeriod(reason), new Date());
     }
 
     function markUploaded($row, data) {
@@ -61,15 +79,14 @@ $(function () {
             $('<button type="button" class="btn btn-sm btn-link link-danger p-0 js-delete" title="Delete" aria-label="Delete file">' +
                 '<i class="bi bi-trash" aria-hidden="true"></i></button>').data({ url: data.delete_url, name: data.name })
         );
-        finish($row, true, ['Uploaded at ', AppTime.element(data.uploaded_at, 'clock'),
-            '. Will be deleted at ', AppTime.element(data.expires_at, 'local'), '.']);
+        setState($row, 'uploaded', 'text-success', ['Will be deleted at ', AppTime.element(data.expires_at, 'local')], data.uploaded_at);
     }
 
     function markDeleted($row, at, note) {
         $row.addClass('list-group-item-secondary text-body-secondary');
         $row.find('.name').text($row.find('.name').text());
         $row.find('.actions').empty();
-        setStatus($row, 'text-secondary', ['Deleted at ', AppTime.element(at, 'clock')].concat(note ? ['. ' + note] : []));
+        setState($row, 'deleted', 'text-secondary', note || '', at);
     }
 
     // Client-side checks are only for quick feedback; the server validates every file again.
@@ -113,8 +130,7 @@ $(function () {
                 reject($row, (json.errors && json.errors.file && json.errors.file[0]) || json.message || 'The file is too large.');
                 return;
             }
-            finish($row, false, ['Upload failed at ', AppTime.element(new Date(), 'clock'),
-                ': ' + withPeriod(json.message || 'HTTP ' + xhr.status)]);
+            setState($row, 'uploadFailed', 'text-danger', withPeriod(json.message || 'Upload failed (HTTP ' + xhr.status + ')'), new Date());
         });
     }
 
@@ -195,9 +211,9 @@ $(function () {
                 }
                 $button.prop('disabled', false);
                 if (response.status === 'in_process') {
-                    setStatus($row, 'text-warning', ['Deletion is already in progress (', AppTime.element(at, 'clock'), ').']);
+                    setState($row, 'deletePending', 'text-warning', 'Deletion is already in progress.', at);
                 } else {
-                    setStatus($row, 'text-danger', ['Delete failed at ', AppTime.element(at, 'clock'), '. It will be retried automatically.']);
+                    setState($row, 'deleteFailed', 'text-danger', 'Deletion failed; it will be retried automatically.', at);
                 }
             })
             .fail(function (xhr) {
@@ -206,8 +222,8 @@ $(function () {
                     return;
                 }
                 $button.prop('disabled', false);
-                setStatus($row, 'text-danger', ['Delete failed at ', AppTime.element(new Date(), 'clock'),
-                    ': ' + withPeriod((xhr.responseJSON && xhr.responseJSON.message) || 'HTTP ' + xhr.status)]);
+                setState($row, 'deleteFailed', 'text-danger',
+                    withPeriod((xhr.responseJSON && xhr.responseJSON.message) || 'Delete failed (HTTP ' + xhr.status + ')'), new Date());
             });
     });
 });

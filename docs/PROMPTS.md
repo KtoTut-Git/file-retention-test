@@ -1,16 +1,17 @@
 # AI prompts used for this task
 
-- Only the **significant prompts** are listed here; in this project that turned out to be all of them: the raw log has 11 prompts, and there were no short confirmation-only prompts ("ok", "continue") to group - every approval was combined with instructions for the next step. The full, automatically timestamped log of every message is in [`docs/prompts-raw.md`](prompts-raw.md); the times below are taken from it.
+- Only the **significant prompts** are listed here; in this project that turned out to be all of them: the raw log has 12 prompts, and there were no short confirmation-only prompts ("ok", "continue") to group - every approval was combined with instructions for the next step. The full, automatically timestamped log of every message is in [`docs/prompts-raw.md`](prompts-raw.md); the times below are taken from it.
 - The development environment (PHP 8.4, Composer, Node 22, Docker via Colima, the prompt-logging hook) was prepared beforehand and is not part of the measured time.
 - Names of a previous project were redacted from `docs/prompts-raw.md` and from this file (shown as "[previous project]" or generalised); nothing else in the logs was changed.
 - Tool: Claude Code (model: Claude Opus 5.5).
 - Start: 2026-12-23 11:25 (Kyiv, first prompt)
-- End: 2026-12-23 15:44 (Kyiv, commit of step A2, prompt 11). Earlier parts ended at 13:21 (commit of step 7) and 15:24 (commit of step A).
-- Working periods in this session: 11:25 - 13:21 (prompts 1-9), 15:15 - 15:24 (prompt 10) and 15:37 - 15:44 (prompt 11).
+- End: 2026-12-23 16:14 (Kyiv, commit of step A3, prompt 12). Earlier parts ended at 13:21 (commit of step 7), 15:24 (step A) and 15:44 (step A2).
+- Working periods in this session: 11:25 - 13:21 (prompts 1-9), 15:15 - 15:24 (prompt 10), 15:37 - 15:44 (prompt 11) and 16:10 - 16:14 (prompt 12).
 - Between 11:26 (plan delivered) and 12:14 (plan approved) no messages were sent in this session: I was reviewing the plan and discussing it in a separate Claude conversation (see below).
 - Between 13:21 and 15:15 (prompt 10) I tested the interface by hand on real files, discussed the fixes in a separate conversation, and was also away from the computer for about 30-40 minutes. This gap is not working time and is not counted. The two documentation commits at 13:53-13:54 (redaction of the previous project name, "How these prompts were produced") were also made in this gap, without prompts in the raw log.
 - Between 15:24 (commit of step A) and 15:37 (prompt 11) no messages were sent in this session; prompt 11 is based on my manual testing of the interface in that gap. This gap is not counted either.
-- Approximate active time: about 1 h 24 min - 11:25-11:26, 12:14-13:21, 15:15-15:24 and 15:37-15:44. Counting the 11:26-12:14 plan review as well, about 2 h 12 min. Both figures are taken from the timestamps in `prompts-raw.md` and the commit times; they do not include the time spent in the separate conversation or on manual testing.
+- Between 15:44 (commit of step A2) and 16:10 (prompt 12) no messages were sent in this session; prompt 12 is based on my manual testing in that gap. Not counted.
+- Approximate active time: about 1 h 28 min - 11:25-11:26, 12:14-13:21, 15:15-15:24, 15:37-15:44 and 16:10-16:14. Counting the 11:26-12:14 plan review as well, about 2 h 16 min. Both figures are taken from the timestamps in `prompts-raw.md` and the commit times; they do not include the time spent in the separate conversation or on manual testing.
 
 ## How these prompts were produced
 
@@ -387,3 +388,55 @@ The problems in this prompt were found by me while testing the interface by hand
 - Files page messages: success, warning and info messages fade out 5 s after they appear, each on its own timer; error messages stay until closed. A trailing period is no longer doubled when the server message already ends with one.
 - Tests: 43 passed (212 assertions). There are new assertions for `uploaded_at` and `deleted_at` (including `null` when the file was not deleted) and a test of the `<time>` markup and UTC fallback. The JS formatting is not covered by PHPUnit: I checked it by hand in Node for three time zones, including summer time, and in Chrome.
 - Browser check: details are in the README. It covered times on both pages, three deletions in a row with one forced error, the warning with RabbitMQ stopped (the scheduler then finished the operation on attempt 2), and the Upload page statuses. A file uploaded by hand at 15:30 during the manual testing was not touched.
+
+
+## 12. Step A3 - status layout and date format, found by manual testing (16:10)
+
+The problems in this prompt were found by me while testing the interface by hand after step A2; Claude Code did not find them.
+
+**Original (Ukrainian):**
+
+> Крок A3. Вигляд статусів і формат часу, за результатами ручного тестування. Закоміть окремим комітом, коли тести зелені. Не пуш і не створюй репозиторій. Працюй лише в гілці main. Гілку backup-pre-redaction не чіпай, не перемикайся на неї і не видаляй.
+>
+> 1) Сторінка Upload, рядки списку: не пиши слів "Uploaded at", "Rejected at", "Deleted at". Зліва лишай суть, справа під розміром файлу (вирівняно по правому краю, дрібним сірим шрифтом) показуй час самої події у форматі HH:MM:SS. Для завантаженого файлу зліва: "Will be deleted at YYYY.MM.DD HH:MM:SS"; для відхиленого: лише причина ("Only PDF and DOCX files are allowed."); для видаленого: сірий рядок без слова "Deleted". Щоб сірий рядок не виглядав порожнім, додай маленькі іконки статусу перед текстом (Bootstrap Icons): bi-check-circle (зелена) для завантаженого, bi-x-circle (червона) для відхиленого, bi-dash-circle (сіра) для видаленого, з title і aria-label. Помилки видалення і завантаження оформи так само (причина зліва, час справа).
+>
+> 2) Єдиний формат дати і часу на обох сторінках і в підказках: "YYYY.MM.DD HH:MM:SS" (крапки замість дефісів), за місцевим часовим поясом браузера, у title той самий момент у UTC в тому ж форматі. Змінюй у спільному time.js і в запасному тексті (UTC) на сервері, щоб скрізь було однаково. На сторінці Files дата й час мають лишатися в одному рядку без переносу (white-space: nowrap).
+>
+> 3) На сторінці Files відносний час "(in 23 h 52 min)" оновлюється на відкритій вкладці без перезавантаження раз на 30 секунд. Секунд у відносному часі не показуй (формат: "in 23 h 52 min", "in 5 min", "in less than a minute").
+>
+> Перевір у браузері обидві сторінки (змішаний набір файлів, видалення з рядка, порівняння часу на двох сторінках), прожени всі тести й покажи повний вивід. Онови README і тести, які перевіряють старий формат. Додай запис у PROMPTS.md (знайдено мною вручну при тестуванні).
+
+**English translation (translation by Claude):**
+
+> Step A3. Status appearance and time format, based on manual testing. Commit as a separate commit once the tests are green. Do not push and do not create a repository. Work only on the main branch. Do not touch the backup-pre-redaction branch, do not switch to it and do not delete it.
+>
+> 1) Upload page, list rows: do not write the words "Uploaded at", "Rejected at", "Deleted at". Keep the essence on the left; on the right, under the file size (right-aligned, small grey font), show the time of the event itself as HH:MM:SS. For an uploaded file, on the left: "Will be deleted at YYYY.MM.DD HH:MM:SS"; for a rejected one: only the reason ("Only PDF and DOCX files are allowed."); for a deleted one: a grey row without the word "Deleted". So that the grey row does not look empty, add small status icons before the text (Bootstrap Icons): bi-check-circle (green) for uploaded, bi-x-circle (red) for rejected, bi-dash-circle (grey) for deleted, with title and aria-label. Format delete and upload errors the same way (reason on the left, time on the right).
+>
+> 2) One date and time format on both pages and in the tooltips: "YYYY.MM.DD HH:MM:SS" (dots instead of hyphens), in the browser's local time zone, and the title shows the same moment in UTC in the same format. Change it in the shared time.js and in the server-side fallback text (UTC), so that it is the same everywhere. On the Files page the date and time must stay on one line without wrapping (white-space: nowrap).
+>
+> 3) On the Files page the relative time "(in 23 h 52 min)" is updated on the open tab without a reload every 30 seconds. Do not show seconds in the relative time (format: "in 23 h 52 min", "in 5 min", "in less than a minute").
+>
+> Check both pages in the browser (a mixed set of files, deleting from a row, comparing the time on the two pages), run all tests and show the full output. Update the README and the tests that check the old format. Add an entry to PROMPTS.md (found by me by hand while testing).
+
+**Reasoning:**
+
+- Step A2 put the event time into the sentence ("Uploaded at 15:40:11. ..."), which made every status longer and pushed the actual outcome to the end. Moving the time into its own small column under the size keeps the outcome first and the time where it can be scanned down the list.
+- Icons with `title` and `aria-label` replace the removed words, so the state is still available to screen readers and on hover, and a deleted row with no text is not empty.
+- One format in one place (`time.js` and the server fallback) prevents the pages from drifting apart again; dots were my choice for the date.
+- Item 3 restates the expected behaviour of the relative time explicitly, so it can be checked on an open tab.
+
+**What happened:**
+
+- Upload rows: a state icon before the file name, the outcome under it, and the size and the event time (`<time>`, `HH:MM:SS`, UTC in `title`) right-aligned in a column on the right.
+  - Icons: `bi-check-circle` (green, "Uploaded"); `bi-x-circle` (red, "Rejected", and "Upload failed" for server or network errors); `bi-dash-circle` (grey, "Deleted").
+  - Two states that the prompt did not list got their own icon: `bi-exclamation-circle` (red "Delete failed", amber "Deletion in progress"). They apply to a file that still exists, so a cross would be misleading.
+  - The empty status line of a deleted row is hidden with CSS.
+- `time.js` and the Blade fallback now use `YYYY.MM.DD HH:MM:SS`. `<time>` elements get `text-nowrap`. The PHPUnit markup test was updated to the new format; it was the only test that checked the old one.
+- Item 3 was already implemented in step A2 (recomputed every 30 s, minutes only). I checked it again: on an open `/files` tab the hint changed from "in 23 h 59 min" to "in 23 h 58 min" after about 60 s, without a reload.
+- Node check of `time.js` repeated for three time zones with the new format. Tests: 43 passed (212 assertions).
+- Browser check, details in the README:
+  - a mixed set of five files plus a dropped fake PDF;
+  - deleting from a row, and a forced delete error;
+  - the same moment on both pages (16:11:30 / 2026.12.24 16:11:30);
+  - one-line dates on `/files`.
+- Files uploaded by hand during the manual testing were not touched; only my own test files were deleted.

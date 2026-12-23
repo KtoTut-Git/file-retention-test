@@ -100,8 +100,8 @@ class HealthAndDownloadTest extends TestCase
 
         $this->get(route('files.index'))
             ->assertOk()
-            ->assertSee('<time class="js-time" datetime="2026-12-23T13:33:05+00:00" title="2026-12-23 13:33:05 UTC">2026-12-23 13:33:05 UTC</time>', false)
-            ->assertSee('<time class="js-time" datetime="2026-12-24T13:33:05+00:00" title="2026-12-24 13:33:05 UTC">2026-12-24 13:33:05 UTC</time>', false)
+            ->assertSee('<time class="js-time text-nowrap" datetime="2026-12-23T13:33:05+00:00" title="2026.12.23 13:33:05 UTC">2026.12.23 13:33:05 UTC</time>', false)
+            ->assertSee('<time class="js-time text-nowrap" datetime="2026-12-24T13:33:05+00:00" title="2026.12.24 13:33:05 UTC">2026.12.24 13:33:05 UTC</time>', false)
             ->assertSee('data-until="2026-12-24T13:33:05+00:00"', false)
             ->assertDontSee('from now');
     }
