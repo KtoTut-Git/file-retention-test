@@ -1,0 +1,106 @@
+<?php
+
+namespace App\Services;
+
+use App\Contracts\NotificationPublisher;
+use App\Enums\DeletionReason;
+use App\Enums\FileAction;
+use App\Enums\OperationStatus;
+use App\Models\FileOperationLog;
+use App\Models\StoredFile;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use RuntimeException;
+use Throwable;
+
+/**
+ * The single path for manual and automatic deletion.
+ * Each run: log in_process -> delete file (idempotent) -> delete DB row -> publish notification -> done/error.
+ */
+class FileDeletionService
+{
+    public function __construct(private readonly NotificationPublisher $publisher)
+    {
+    }
+
+    /**
+     * Registers the delete operation (one per file thanks to uniq_key) and runs it unless it is already
+     * finished or currently being processed by another worker.
+     */
+    public function delete(StoredFile $file, DeletionReason $reason, ?string $batchId = null): FileOperationLog
+    {
+        $log = FileOperationLog::createOrFirst(
+            ['uniq_key' => FileOperationLog::uniqKey(FileAction::Delete, $file->uuid)],
+            [
+                'batch_id' => $batchId ?? (string) Str::uuid(),
+                'file_uuid' => $file->uuid,
+                'original_name' => $file->original_name,
+                'size' => $file->size,
+                'action' => FileAction::Delete,
+                'reason' => $reason,
+                'status_id' => OperationStatus::InProcess,
+                'attempt' => 0,
+            ],
+        );
+
+        $isBusy = ! $log->wasRecentlyCreated
+            && $log->status_id === OperationStatus::InProcess
+            && $log->updated_at->gt(now()->subMinutes(FileOperationLog::STUCK_AFTER_MINUTES));
+
+        if ($log->status_id === OperationStatus::Done || $isBusy) {
+            return $log;
+        }
+
+        return $this->run($log);
+    }
+
+    /** Executes (or re-executes) a delete operation; used directly by the scheduler for retries and stuck rows. */
+    public function run(FileOperationLog $log): FileOperationLog
+    {
+        $log->startAttempt();
+        Log::info('file.delete.start', ['log_id' => $log->id, 'uuid' => $log->file_uuid, 'attempt' => $log->attempt, 'reason' => $log->reason?->value]);
+
+        try {
+            $this->deleteFile($log->file_uuid);
+            StoredFile::where('uuid', $log->file_uuid)->delete();
+            $this->publisher->publish((string) $log->id, $this->payload($log));
+        } catch (Throwable $e) {
+            $log->markFailed($e->getMessage());
+            Log::error('file.delete.error', ['log_id' => $log->id, 'attempt' => $log->attempt, 'error' => $e->getMessage(), 'next_attempt_at' => $log->next_attempt_at?->toDateTimeString()]);
+
+            return $log;
+        }
+
+        $log->markDone();
+        Log::info('file.delete.done', ['log_id' => $log->id, 'uuid' => $log->file_uuid]);
+
+        return $log;
+    }
+
+    /** A file that is already gone counts as deleted, so a retry only repeats the publish. */
+    private function deleteFile(string $uuid): void
+    {
+        $disk = Storage::disk(FileUploadService::DISK);
+        $path = StoredFile::pathFor($uuid);
+
+        if ($disk->exists($path) && ! $disk->delete($path)) {
+            throw new RuntimeException("Failed to delete {$path} from disk.");
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function payload(FileOperationLog $log): array
+    {
+        return [
+            'event' => 'file.deleted',
+            'operation_id' => $log->id,
+            'file_uuid' => $log->file_uuid,
+            'original_name' => $log->original_name,
+            'size' => $log->size,
+            'reason' => $log->reason?->value,
+            'deleted_at' => now()->toIso8601String(),
+            'notify_email' => config('notifications.email'),
+        ];
+    }
+}

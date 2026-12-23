@@ -31,6 +31,13 @@ class StoredFile extends Model
         return self::pathFor($this->uuid);
     }
 
+    public function humanSize(): string
+    {
+        return $this->size >= 1048576
+            ? round($this->size / 1048576, 1).' MB'
+            : max(1, (int) ceil($this->size / 1024)).' KB';
+    }
+
     /** Original name reduced to a safe "name.ext" for display and Content-Disposition. */
     public function safeName(): string
     {

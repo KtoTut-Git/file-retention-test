@@ -150,3 +150,26 @@ Prompts were written in Ukrainian unless noted otherwise. Each entry has the ori
 - "Final e2e run without the override, the way the reviewer will" makes the acceptance test match the reviewer's environment, and removes the local workaround if it turns out to be unnecessary.
 
 **Contribution:** consistent retry rules (`attempt <= MAX_RETRIES` → retry); the local workaround becomes temporary and is verified for removal at the end.
+
+---
+
+## 6. CRUD page, DB-aware health check, verification of validation side effects (12:44)
+
+**Original (Ukrainian):**
+
+> Так, коміть крок 3 і переходь до кроку 4 (сторінка зі списком файлів і ручне видалення через AJAX DELETE). Додай також маленький маршрут /health з перевіркою БД (SELECT 1) і використай його в healthcheck для app. У README окремо зафіксуй: artisan serve без --no-reload губить змінні compose, а DOCX у БД зберігається з канонічним MIME. Часи в PROMPTS.md наприкінці звір із prompts-raw.md.
+> Також підтверди, що помилки валідації (розширення, MIME, розмір) не створюють рядків у file_operation_logs і не запускають ретраї: перевір це на відхилених файлах із кроку 3 і додай тест на це в крок 6. Окремо тест: збій запису на диск лишає рядок error із details.
+
+**English translation (translation by Claude):**
+
+> Yes, commit step 3 and move on to step 4 (the file list page and manual deletion via AJAX DELETE). Also add a small /health route with a DB check (SELECT 1) and use it in the app healthcheck. In the README record separately: artisan serve without --no-reload loses the compose variables, and DOCX is stored in the DB with the canonical MIME. At the end, reconcile the times in PROMPTS.md with prompts-raw.md.
+> Also confirm that validation errors (extension, MIME, size) do not create rows in file_operation_logs and do not trigger retries: check this on the files rejected in step 3, and add a test for it in step 6. Separately, a test: a disk write failure leaves an error row with details.
+
+**Reasoning:**
+
+- `/health` with `SELECT 1` is a direct response to the bug found in step 3: the default `/up` endpoint stayed green while every DB request failed. A health check must test what the app actually depends on.
+- Asking to record the two step-3 findings (`--no-reload`, canonical DOCX MIME) in the README keeps non-obvious decisions visible to the reviewer instead of buried in commit history.
+- "Confirm on real data, then lock it with a test": validation must not pollute the operation log or create retry work; checking the actual DB first and then adding a regression test makes the guarantee both observed and permanent.
+- The disk-failure test covers the one failure path of the upload that can only be simulated, not triggered by a user.
+
+**Contribution:** the health check now catches DB outages (verified: 503 with MySQL stopped); two more failure-path tests added to the step-6 list.
