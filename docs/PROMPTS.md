@@ -14,6 +14,7 @@
 - Between 16:14 (commit of step A3) and 16:18 (prompt 13) no messages were sent in this session; prompt 13 is based on my manual testing (a screenshot at about 400 px). Not counted.
 - Between 16:23 (commit of step A4) and 16:28 (prompt 14) no messages were sent in this session; prompt 14 is based on my manual testing. Not counted.
 - Approximate active time: about 1 h 47 min - 11:25-11:26, 12:14-13:21, 15:15-15:24, 15:37-15:44, 16:10-16:14, 16:18-16:23, 16:28-16:42. Counting the 11:26-12:14 plan review as well, about 2 h 35 min. Both figures are taken from the timestamps in `prompts-raw.md` and the commit times; they do not include the time spent in the separate conversation or on manual testing.
+- After 16:42 (commit of step B) there were no more prompts to Claude Code. The final verification (a clean clone run and a two-tab check, 16:50-17:00), the README notes about it and about cross-device sync, and the publication were done by me in the separate Claude conversation. That time is not counted above.
 
 ## How these prompts were produced
 

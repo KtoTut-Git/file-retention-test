@@ -15,7 +15,7 @@ them are in [docs/PROMPTS.md](docs/PROMPTS.md).
 Requirements: Docker with Docker Compose v2. Host ports used: 8000 (app), 3307 (MySQL), 5672 and 15672 (RabbitMQ).
 
 ```bash
-git clone <repository-url> file-storage && cd file-storage
+git clone https://github.com/KtoTut-Git/file-retention-test.git && cd file-retention-test
 docker compose up -d --build
 ```
 
@@ -184,6 +184,11 @@ fact that a notification is owed is not lost.
     `file_operation_logs.file_uuid`). Interval: 30 s while the tab is visible, 10 s while some row is scheduled or
     being deleted, none while the tab is hidden (`document.visibilityState`), and once right away when it becomes
     visible again.
+- **Scope of the instant sync:** `BroadcastChannel` only connects tabs of the same browser profile on one device.
+  Between different devices or browsers there is no instant push: changes arrive through the polling above, with a
+  delay of up to 30 s (10 s while a deletion is pending). Real-time sync across devices would need server push
+  (WebSocket or server-sent events, e.g. Laravel Reverb); it is not implemented, as it adds another service and goes
+  beyond the task.
 - After a real deletion the row stays grey without icons until the page is reloaded.
 
 ### Messages and consumer
@@ -321,6 +326,8 @@ Not verified:
 - The consumer's ack/nack wiring is covered by the manual dead-letter check above, not by automated tests.
 - Behaviour under load, many parallel schedulers, or with multiple consumer replicas.
 - Docker on Linux or Windows hosts; browsers other than Chrome.
+- Two real devices at the same time: another client was only simulated (an upload made with `curl` appeared on an
+  open `/files` tab through polling).
 
 ### Clean run as a reviewer
 
@@ -346,8 +353,27 @@ override), the main stack was stopped, and the clone was started with `docker co
 
 Afterwards the temporary stack (with volumes) and the folder were removed.
 
-This clean run was done before the upload page redesign and the DOCX validation fix described above; it has not
-been repeated since.
+The run above was done before the upload page redesign, the DOCX validation fix and the delayed deletion, so it
+was repeated on the final functional commit ("Delay manual deletion with Undo; sync open tabs; run the scheduler
+every 10 s"). This second run was done by me with the help of a separate Claude conversation, not by the Claude Code
+session that built the project.
+
+Second clean run, 2026-12-23, 16:50-17:00 Kyiv time: a fresh `git clone` of the repository, started next to the main
+stack with other host ports (`APP_PORT=8100 DB_HOST_PORT=3317 RABBITMQ_HOST_PORT=5682 RABBITMQ_MGMT_PORT=15682
+docker compose -p fresh up -d --build`), **no override file**:
+
+- All services started, `app`, `mysql` and `rabbitmq` healthy; `/health` -> `{"status":"ok","database":"ok"}`.
+- HTTP walk-through (curl with a CSRF token): upload of a PDF (201) -> the file is on `/files` -> delete -> `scheduled`
+  with `delete_at` two minutes ahead -> `/files/state` reports `scheduled` -> Undo -> `active` -> a second Undo is
+  refused with 409 -> delete again -> the scheduler deleted the file 2 s after its run time (`reason = manual`,
+  operation `done`, `attempt = 1`) and the consumer logged the email.
+- Expiry: the snippet from "Quick start" was run as written; the file was deleted within seconds (`reason = expired`)
+  and its email was logged. Both queues were empty, the consumer was connected.
+- `vendor/bin/phpunit` in the fresh stack: 61 passed (300 assertions).
+- Chrome with `/` and `/files` open in two tabs: a file uploaded on `/` appeared on `/files` at once; the trash icon
+  on `/` made the row grey with "Deleting in 2 min" and an Undo icon on both pages; Undo on `/files` restored the
+  trash icon on both pages; a file uploaded with curl appeared on the open `/files` tab (polling).
+- The temporary stack (with volumes), the clone and the test files were removed afterwards.
 
 ## Known caveats
 
@@ -373,6 +399,8 @@ been repeated since.
 
 - No authentication or authorization: anyone who can open the app can list, download and delete files.
 - No real email: the consumer logs what would be sent.
+- Instant tab sync works within one browser; other devices see changes through polling (up to 30 s), see "Keeping open
+  pages in sync".
 - A new AMQP connection is opened for every publish (simple and robust for this volume; a long-lived
   connection or a pool would be better under load).
 - Uploaded files live in a Docker volume (`uploads`), not on the host.
