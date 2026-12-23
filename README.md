@@ -201,8 +201,8 @@ Not verified:
 
 ### Clean run as a reviewer
 
-On 2026-12-23 (13:17-13:19 Kyiv time) the repository was cloned with `git clone` into a new folder (commit
-`ba76563`; later commits changed only this README, `docs/` and the removal of a local, git-ignored compose
+On 2026-12-23 (13:17-13:19 Kyiv time) the repository was cloned with `git clone` into a new folder (at the commit
+"Add PHPUnit feature tests against MySQL testing database"; later commits changed only this README, `docs/` and the removal of a local, git-ignored compose
 override), the main stack was stopped, and the clone was started with `docker compose -p fresh up -d --build`
 **without any override file**. Results:
 
